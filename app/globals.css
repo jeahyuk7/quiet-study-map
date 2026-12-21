@@ -122,3 +122,14 @@ a.chip { text-decoration: none; color: inherit; display: inline-flex; align-item
 .sheet-actions .btn { flex: 1; }
 .guide { margin: 0; padding-left: 20px; line-height: 1.9; }
 @media (min-width: 768px) { .sheet.detail { max-height: calc(100% - 150px); } }
+
+/* 소리 종류 */
+.sound-pick { display: flex; flex-direction: column; gap: 6px; background: #f8f9fa; border-radius: 12px; padding: 10px; }
+.sound-pick p { margin: 0; }
+.sound-line { font-size: 14px; margin: -4px 0 8px; }
+.chip.mood.on { background: #f08c00; border-color: #f08c00; }
+.kind-chips { flex-wrap: nowrap; overflow-x: auto; }
+.kind-chips .chip { flex: none; }
+.chip.kind-study.on { background: #5f3dc4; border-color: #5f3dc4; }
+.chip.kind-library.on { background: #1971c2; border-color: #1971c2; }
+.chip.kind-cafe.on { background: #9c6644; border-color: #9c6644; }

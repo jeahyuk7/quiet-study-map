@@ -57,13 +57,13 @@ export default function StudyTimer({ places, initialPlaceId, onSample, onFinish,
     const c = ctl.current;
     while (!c.stop) {
       setSampling(true);
-      const db = await sampleFor(c.mic, SAMPLE_MS, (d) => setLive(d), c);
+      const res = await sampleFor(c.mic, SAMPLE_MS, (d) => setLive(d), c);
       setSampling(false);
-      if (db == null || c.stop) break;
-      const s = { db, at: Date.now() };
+      if (res == null || c.stop) break;
+      const s = { db: res.db, spikes: res.spikes, at: Date.now() };
       c.samples.push(s);
       setSamples([...c.samples]);
-      onSample(c.placeId, db);
+      onSample(c.placeId, res.db, res.spikes);
       setNextAt(Date.now() + EVERY_MS - SAMPLE_MS);
       await wait(EVERY_MS - SAMPLE_MS, c);
     }

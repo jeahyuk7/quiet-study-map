@@ -6,10 +6,13 @@ import { loadKakao, searchNearby, setLastCenter } from '@/lib/kakao';
 
 const CENTER = { lat: 37.449, lng: 126.703 }; // 인천 구월동 근처
 const NEARBY_MAX_LEVEL = 5; // 이보다 멀리 보면 후보 검색 안 함 (쿼터 보호)
+const CAFE_MAX_LEVEL = 3; // 카페는 수가 많아서 이만큼 확대했을 때만
 
 const KIND_ICON = { study: '📚', library: '🏛️', cafe: '☕' };
+// 테두리 = 장소 종류, 안쪽 = 소음 단계(기록 없으면 흰색)
+export const KIND_COLOR = { study: '#5f3dc4', library: '#1971c2', cafe: '#9c6644', etc: '#495057' };
 
-function pin({ color, size, selected, hollow, icon, label, name }) {
+function pin({ color, size, selected, hollow, icon, label, name, ring }) {
   const wrap = document.createElement('div');
   wrap.className = 'pin';
   wrap.title = label;
@@ -18,9 +21,8 @@ function pin({ color, size, selected, hollow, icon, label, name }) {
   el.style.cssText =
     `width:${size}px;height:${size}px;border-radius:50%;display:flex;align-items:center;justify-content:center;` +
     `font-size:${Math.round(size * 0.5)}px;line-height:1;box-shadow:0 2px 6px rgba(0,0,0,.35);` +
-    (hollow
-      ? `background:#fff;border:3px solid #5f3dc4;`
-      : `background:${color};border:${selected ? '3px solid #111' : '3px solid #fff'};`);
+    `background:${hollow ? '#fff' : color};border:${selected ? 4 : 3}px solid ${ring || '#495057'};` +
+    (selected ? 'outline:2px solid #111;outline-offset:1px;' : '');
   el.textContent = icon || '';
   wrap.appendChild(el);
   if (name) {
@@ -35,7 +37,7 @@ function pin({ color, size, selected, hollow, icon, label, name }) {
 
 export default function KakaoMap({
   places, summaries, selectedKey, onSelect, addMode, onPick, onCandidate, onCandidates,
-  kinds, myPos, focus, onZoomHint,
+  kinds, myPos, focus, onZoomHint, moodIds,
 }) {
   const el = useRef(null);
   const map = useRef(null);
@@ -55,13 +57,16 @@ export default function KakaoMap({
     if (!m) return;
     const c = m.getCenter();
     setLastCenter({ lat: c.getLat(), lng: c.getLng() });
-    if (m.getLevel() > NEARBY_MAX_LEVEL) {
-      cb.current.onZoomHint?.(true);
+    const level = m.getLevel();
+    const k = kindsRef.current;
+    if (level > NEARBY_MAX_LEVEL || k.onlyMood) {
+      cb.current.onZoomHint?.(k.onlyMood ? false : 'far');
       setCandidates([]);
       return;
     }
-    cb.current.onZoomHint?.(false);
-    const found = await searchNearby(m.getBounds(), kindsRef.current);
+    const cafeHidden = k.cafe && level > CAFE_MAX_LEVEL;
+    cb.current.onZoomHint?.(cafeHidden ? 'cafe' : false);
+    const found = await searchNearby(m.getBounds(), { ...k, cafe: k.cafe && !cafeHidden });
     setCandidates(found);
   }
 
@@ -97,7 +102,7 @@ export default function KakaoMap({
   // 종류 필터 바뀌면 다시 검색
   useEffect(() => {
     if (ready) refreshNearby();
-  }, [ready, kinds.study, kinds.library, kinds.cafe]);
+  }, [ready, kinds.study, kinds.library, kinds.cafe, kinds.onlyMood]);
 
   // 등록 안 된 후보만 목록으로 올려 보내기
   const registeredIds = new Set(places.map((p) => p.kakao_id).filter(Boolean));
@@ -112,7 +117,7 @@ export default function KakaoMap({
     const { kakao } = window;
     overlays.current.forEach((o) => o.setMap(null));
     overlays.current = places
-      .filter((p) => kinds[p.kind] !== false)
+      .filter((p) => kinds[p.kind] !== false && (!kinds.onlyMood || moodIds?.has(p.id)))
       .map((p) => {
         const lv = levelOf(summaries[p.id]?.overall);
         const selected = selectedKey === `p:${p.id}`;
@@ -122,6 +127,7 @@ export default function KakaoMap({
           selected,
           icon: KIND_ICON[p.kind],
           name: p.name,
+          ring: KIND_COLOR[p.kind],
           label: `${p.name} · ${lv ? lv.label : '측정 전'}`,
         });
         content.addEventListener('click', (e) => { e.stopPropagation(); cb.current.onSelect(p); });
@@ -132,7 +138,7 @@ export default function KakaoMap({
         o.setMap(map.current);
         return o;
       });
-  }, [ready, places, summaries, selectedKey, kinds]);
+  }, [ready, places, summaries, selectedKey, kinds, moodIds]);
 
   // 아직 기록 없는 근처 장소 (흰 핀) — 저장하지 않고 화면에만
   useEffect(() => {
@@ -141,7 +147,7 @@ export default function KakaoMap({
     candOverlays.current.forEach((o) => o.setMap(null));
     candOverlays.current = fresh.map((c) => {
       const selected = selectedKey === `k:${c.kakao_id}`;
-      const content = pin({ hollow: !selected, color: '#5f3dc4', selected, size: selected ? 36 : 30, icon: KIND_ICON[c.kind], name: c.name, label: `${c.name} · 아직 기록 없음` });
+      const content = pin({ hollow: true, selected, size: selected ? 36 : 30, icon: KIND_ICON[c.kind], name: c.name, ring: KIND_COLOR[c.kind], label: `${c.name} · 아직 기록 없음` });
       content.addEventListener('click', (e) => { e.stopPropagation(); cb.current.onCandidate(c); });
       const o = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(c.lat, c.lng),

@@ -17,6 +17,8 @@ create table if not exists measurements (
   place_id uuid not null references places(id) on delete cascade,
   db real not null check (db between 20 and 110),  -- 녹음 없이 dB 값만 저장
   source text not null default 'quick' check (source in ('quick', 'timer')),
+  spikes smallint check (spikes between 0 and 100),             -- 10초 중 갑자기 튄 소리 횟수
+  sound text check (sound in ('music', 'talk', 'machine', 'quiet', 'transient')), -- 이용자가 고른 주된 소리
   measured_at timestamptz not null default now()
 );
 create index if not exists measurements_place_idx on measurements(place_id, measured_at desc);
@@ -54,6 +56,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['places', 'measurements', 'votes', 'facts', 'reviews'] loop
+    execute format('grant select, insert on %I to anon, authenticated', t);
     execute format('alter table %I enable row level security', t);
     execute format('drop policy if exists "public read %1$s" on %1$I', t);
     execute format('drop policy if exists "public insert %1$s" on %1$I', t);

@@ -6,7 +6,7 @@ import {
   fetchAll, addPlace, addMeasurement, addVote, addFact, addReview, isDemo,
   cooldownLeft, markCooldown, loadSessions, saveSession,
 } from '@/lib/store';
-import { summarize, summarizeFacts, slotOf, levelOf, currentDb, distanceM, SLOTS, FACTS } from '@/lib/noise';
+import { summarize, summarizeFacts, slotOf, levelOf, currentDb, distanceM, SLOTS, FACTS, MOOD_TAG } from '@/lib/noise';
 import { HAS_KAKAO } from '@/lib/kakao';
 import PlaceSheet from '@/components/PlaceSheet';
 import Measure from '@/components/Measure';
@@ -31,7 +31,7 @@ export default function Home() {
   const [sessions, setSessions] = useState([]);
   const [sheet, setSheet] = useState(null); // { placeId } | { cand }
   const [candidates, setCandidates] = useState([]);
-  const [kinds, setKinds] = useState({ study: true, library: true, cafe: false });
+  const [kinds, setKinds] = useState({ study: true, library: true, cafe: true, onlyMood: false });
   const [adding, setAdding] = useState(false);
   const [pickMode, setPickMode] = useState(false);
   const [picked, setPicked] = useState(null);
@@ -67,6 +67,9 @@ export default function Home() {
     };
   }, [db]);
 
+  // 리뷰에서 '분위기 좋음' 태그가 붙은 장소
+  const moodIds = useMemo(() => new Set(db.reviews.filter((r) => r.tags?.includes(MOOD_TAG)).map((r) => r.place_id)), [db.reviews]);
+
   const summaries = useMemo(() => {
     const out = {};
     for (const p of places) out[p.id] = summarize(byPlace.m[p.id] || [], byPlace.v[p.id] || []);
@@ -94,13 +97,13 @@ export default function Home() {
   // 목록: 기록 있는 곳 + 근처 기록 없는 곳
   const listRows = useMemo(() => {
     const rows = [
-      ...places.filter((p) => kinds[p.kind] !== false).map((p) => ({ key: `p:${p.id}`, place: p, db: currentDb(summaries[p.id], nowSlot), s: summaries[p.id] })),
-      ...candidates.map((c) => ({ key: `k:${c.kakao_id}`, cand: c, place: c, db: null })),
+      ...places.filter((p) => kinds[p.kind] !== false && (!kinds.onlyMood || moodIds.has(p.id))).map((p) => ({ key: `p:${p.id}`, place: p, db: currentDb(summaries[p.id], nowSlot), s: summaries[p.id] })),
+      ...(kinds.onlyMood ? [] : candidates).map((c) => ({ key: `k:${c.kakao_id}`, cand: c, place: c, db: null })),
     ].map((r) => ({ ...r, dist: myPos ? distanceM(myPos, r.place) : null }));
     return rows.sort((a, b) =>
       listSort === 'near' && myPos ? a.dist - b.dist : (a.db ?? 999) - (b.db ?? 999) || (a.dist ?? 0) - (b.dist ?? 0)
     );
-  }, [places, candidates, summaries, nowSlot, kinds, listSort, myPos]);
+  }, [places, candidates, summaries, nowSlot, kinds, listSort, myPos, moodIds]);
 
   function locate(move = true) {
     if (!navigator.geolocation) return setToast('이 기기에서는 위치를 쓸 수 없어요.');
@@ -174,8 +177,8 @@ export default function Home() {
     }
     setMeasuring(true);
   }
-  const handleMeasured = (value) => act(async (p) => {
-    push('measurements', await addMeasurement({ place_id: p.id, db: value, source: 'quick' }));
+  const handleMeasured = (value, extra = {}) => act(async (p) => {
+    push('measurements', await addMeasurement({ place_id: p.id, db: value, source: 'quick', spikes: extra.spikes, sound: extra.sound }));
     markCooldown('measure', p.id);
     setMeasuring(false);
     setToast('기록했어요. 고마워요!');
@@ -183,8 +186,8 @@ export default function Home() {
 
   const handleStudy = () => act(async (p) => { setTimerPlaceId(p.id); setView('timer'); }, '장소를 저장하지 못했어요.');
 
-  async function handleTimerSample(placeId, value) {
-    try { push('measurements', await addMeasurement({ place_id: placeId, db: value, source: 'timer' })); } catch {}
+  async function handleTimerSample(placeId, value, spikes) {
+    try { push('measurements', await addMeasurement({ place_id: placeId, db: value, source: 'timer', spikes })); } catch {}
   }
 
   async function handleChooseSearch(item) {
@@ -224,8 +227,9 @@ export default function Home() {
             </div>
             <div className="chips kind-chips">
               {KIND_CHIPS.map(([k, label]) => (
-                <button key={k} className={`chip ${kinds[k] ? 'on' : ''}`} onClick={() => setKinds((s) => ({ ...s, [k]: !s[k] }))}>{label}</button>
+                <button key={k} className={`chip kind-${k} ${kinds[k] ? 'on' : ''}`} onClick={() => setKinds((s) => ({ ...s, [k]: !s[k] }))}>{label}</button>
               ))}
+              <button className={`chip mood ${kinds.onlyMood ? 'on' : ''}`} onClick={() => setKinds((s) => ({ ...s, onlyMood: !s.onlyMood }))}>✨ 분위기 좋은 곳</button>
             </div>
           </header>
 
@@ -242,11 +246,18 @@ export default function Home() {
             myPos={myPos}
             focus={focus}
             onZoomHint={setZoomHint}
+            moodIds={moodIds}
           />
 
           {pickMode && <div className="banner">추가할 위치를 지도에서 눌러 주세요</div>}
           {!pickMode && !sheet && !showList && HAS_KAKAO && (
-            <div className="hint">{zoomHint ? '지도를 확대하면 근처 공부 장소가 다 보여요' : '보라 테두리 = 아직 기록 없는 곳 · 눌러서 정보 보기'}</div>
+            <div className="hint">{
+              kinds.onlyMood
+                ? (moodIds.size ? `리뷰에서 '분위기 좋음'을 받은 ${moodIds.size}곳` : "아직 '분위기 좋음' 리뷰가 없어요 · 리뷰에서 태그를 골라주세요")
+                : zoomHint === 'far' ? '지도를 확대하면 근처 공부 장소가 다 보여요'
+                : zoomHint === 'cafe' ? '카페는 조금 더 확대하면 보여요 (가게가 많아서)'
+                : '테두리 = 장소 종류 · 안쪽 색 = 소음 (흰색은 아직 기록 없음)'
+            }</div>
           )}
 
           <div className="fabs" style={{ display: sheet && !showList ? 'none' : undefined }}>

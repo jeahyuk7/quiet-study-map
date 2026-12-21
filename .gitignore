@@ -5,3 +5,4 @@ out/
 .env
 .vercel
 *.log
+.DS_Store

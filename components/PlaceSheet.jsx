@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { FACTS, REVIEW_TAGS, SLOTS, VOTES, levelOf, slotOf } from '@/lib/noise';
+import { FACTS, REVIEW_TAGS, SLOTS, SOUNDS, VOTES, levelOf, slotOf } from '@/lib/noise';
 import { kakaoDirectionsUrl, kakaoPlaceUrl } from '@/lib/kakao';
 
 const KIND_LABEL = { study: '스터디카페', library: '도서관', cafe: '카페' };
@@ -81,8 +81,18 @@ export default function PlaceSheet({
             <span className="tag">아직 아무도 안 쟀어요 · 첫 기록을 남겨주세요</span>
           )}
           <Steady s={summary?.steady} />
+          <Steady s={summary?.spikes} />
           {summary?.count ? <span className="tag">측정 {summary.count}회</span> : null}
         </div>
+        {summary?.sound && (
+          <div className="sound-line">
+            주로 들리는 소리: <b>{SOUNDS[summary.sound.key]}</b>
+            <span className="muted tiny"> ({summary.sound.total}명 중 {summary.sound.count}명)</span>
+          </div>
+        )}
+        {summary?.excluded > 0 && (
+          <div className="muted tiny">잠깐 튄 소리로 표시된 기록 {summary.excluded}개는 평소 소음 계산에서 뺐어요.</div>
+        )}
         <div className="slots">
           {Object.entries(SLOTS).map(([key, label]) => {
             const s = summary?.bySlot[key];

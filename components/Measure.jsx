@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { levelOf } from '@/lib/noise';
+import { SOUNDS, levelOf } from '@/lib/noise';
 import { openMic, sampleFor } from '@/lib/mic';
 
 const DURATION = 10_000; // 10초
@@ -10,7 +10,9 @@ export default function Measure({ place, onDone, onClose }) {
   const [phase, setPhase] = useState('ready'); // ready | measuring | result
   const [liveDb, setLiveDb] = useState(null);
   const [progress, setProgress] = useState(0);
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState(null); // { db, spikes }
+  const [sound, setSound] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const ctl = useRef({});
 
@@ -24,6 +26,7 @@ export default function Measure({ place, onDone, onClose }) {
 
   async function start() {
     setError('');
+    setSound(null);
     try {
       ctl.current = { stop: false, mic: await openMic() };
     } catch {
@@ -31,14 +34,20 @@ export default function Measure({ place, onDone, onClose }) {
       return;
     }
     setPhase('measuring');
-    const db = await sampleFor(ctl.current.mic, DURATION, (d, p) => { setLiveDb(d); setProgress(p); }, ctl.current);
+    const res = await sampleFor(ctl.current.mic, DURATION, (d, p) => { setLiveDb(d); setProgress(p); }, ctl.current);
     ctl.current.mic.close();
-    if (db == null) return;
-    setResult(db); // 순간적인 큰 소리에 덜 흔들리게 중앙값
+    if (res == null) return;
+    setResult(res);
     setPhase('result');
   }
 
-  const lv = levelOf(phase === 'result' ? result : liveDb);
+  async function save() {
+    setSaving(true);
+    await onDone(result.db, { spikes: result.spikes, sound });
+    setSaving(false);
+  }
+
+  const lv = levelOf(phase === 'result' ? result?.db : liveDb);
 
   return (
     <div className="modal-bg" onClick={onClose}>
@@ -61,14 +70,33 @@ export default function Measure({ place, onDone, onClose }) {
           </>
         )}
 
-        {phase === 'result' && (
+        {phase === 'result' && result && (
           <>
             <div className="gauge" style={{ background: lv?.color }}><span>{lv?.label}</span></div>
-            <p>{lv?.desc}</p>
-            <p className="muted small">추정값 약 {Math.round(result)}dB (기기마다 차이 있음)</p>
+            <p style={{ margin: 0 }}>{lv?.desc}</p>
+            <p className="muted small" style={{ margin: 0 }}>
+              추정값 약 {Math.round(result.db)}dB · 갑자기 튄 소리 {result.spikes}번 (기기마다 차이 있음)
+            </p>
+
+            <div className="sound-pick">
+              <b>주로 들린 소리는?</b>
+              <div className="chips">
+                {Object.entries(SOUNDS).map(([k, label]) => (
+                  <button key={k} type="button" className={`chip ${sound === k ? 'on' : ''}`} onClick={() => setSound(sound === k ? null : k)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {sound === 'transient' ? (
+                <p className="muted tiny">이 기록은 남기되, 이 장소의 평소 소음 계산에서는 빠져요.</p>
+              ) : (
+                <p className="muted tiny">골라주면 "어떤 소리가 나는 곳인지"까지 알려줄 수 있어요. 안 골라도 기록돼요.</p>
+              )}
+            </div>
+
             <div className="row">
-              <button className="btn" onClick={() => { setPhase('ready'); setProgress(0); }}>다시 재기</button>
-              <button className="btn primary" onClick={() => onDone(result)}>기록하기</button>
+              <button className="btn" onClick={() => { setPhase('ready'); setProgress(0); setResult(null); }}>다시 재기</button>
+              <button className="btn primary" disabled={saving} onClick={save}>{saving ? '저장 중…' : '기록하기'}</button>
             </div>
           </>
         )}

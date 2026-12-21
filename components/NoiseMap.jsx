@@ -16,12 +16,12 @@ function Events({ addMode, onPick, focus }) {
   return null;
 }
 
-export default function NoiseMap({ places, summaries, selectedKey, onSelect, addMode, onPick, kinds, myPos, focus }) {
+export default function NoiseMap({ places, summaries, selectedKey, onSelect, addMode, onPick, kinds, myPos, focus, moodIds }) {
   return (
     <MapContainer center={CENTER} zoom={15} className="map" zoomControl={false}>
       <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
       <Events addMode={addMode} onPick={onPick} focus={focus} />
-      {places.filter((p) => kinds[p.kind] !== false).map((p) => {
+      {places.filter((p) => kinds[p.kind] !== false && (!kinds.onlyMood || moodIds?.has(p.id))).map((p) => {
         const lv = levelOf(summaries[p.id]?.overall);
         const selected = selectedKey === `p:${p.id}`;
         return (
