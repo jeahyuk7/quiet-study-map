@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { HAS_KAKAO, searchPlaces } from '@/lib/kakao';
 
-const KINDS = [['study', '스터디카페'], ['library', '도서관'], ['cafe', '카페'], ['etc', '기타']];
+const KINDS = [['study', '스터디카페'], ['library', '도서관'], ['cafe', '카페'], ['hobby', '취미'], ['etc', '기타']];
 
 // pickedLatLng 이 있으면 지도에서 찍은 위치에 이름만 붙여 추가, 없으면 카카오 검색
 export default function AddPlaceForm({ pickedLatLng, onChoose, onSubmit, onPickOnMap, onCancel }) {

@@ -8,9 +8,9 @@ const CENTER = { lat: 37.449, lng: 126.703 }; // 인천 구월동 근처
 const NEARBY_MAX_LEVEL = 5; // 이보다 멀리 보면 후보 검색 안 함 (쿼터 보호)
 const CAFE_MAX_LEVEL = 3; // 카페는 수가 많아서 이만큼 확대했을 때만
 
-const KIND_ICON = { study: '📚', library: '🏛️', cafe: '☕' };
+const KIND_ICON = { study: '📚', library: '🏛️', cafe: '☕', hobby: '🎲' };
 // 테두리 = 장소 종류, 안쪽 = 소음 단계(기록 없으면 흰색)
-export const KIND_COLOR = { study: '#5f3dc4', library: '#1971c2', cafe: '#9c6644', etc: '#495057' };
+export const KIND_COLOR = { study: '#5f3dc4', library: '#1971c2', cafe: '#9c6644', hobby: '#0c8599', etc: '#495057' };
 
 function pin({ color, size, selected, hollow, icon, label, name, ring }) {
   const wrap = document.createElement('div');
@@ -102,7 +102,7 @@ export default function KakaoMap({
   // 종류 필터 바뀌면 다시 검색
   useEffect(() => {
     if (ready) refreshNearby();
-  }, [ready, kinds.study, kinds.library, kinds.cafe, kinds.onlyMood]);
+  }, [ready, kinds.study, kinds.library, kinds.cafe, kinds.hobby, kinds.onlyMood]);
 
   // 등록 안 된 후보만 목록으로 올려 보내기
   const registeredIds = new Set(places.map((p) => p.kakao_id).filter(Boolean));

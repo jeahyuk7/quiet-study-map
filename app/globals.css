@@ -133,3 +133,4 @@ a.chip { text-decoration: none; color: inherit; display: inline-flex; align-item
 .chip.kind-study.on { background: #5f3dc4; border-color: #5f3dc4; }
 .chip.kind-library.on { background: #1971c2; border-color: #1971c2; }
 .chip.kind-cafe.on { background: #9c6644; border-color: #9c6644; }
+.chip.kind-hobby.on { background: #0c8599; border-color: #0c8599; }

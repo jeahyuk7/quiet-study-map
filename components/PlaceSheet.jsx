@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { FACTS, REVIEW_TAGS, SLOTS, SOUNDS, VOTES, levelOf, slotOf } from '@/lib/noise';
 import { kakaoDirectionsUrl, kakaoPlaceUrl } from '@/lib/kakao';
 
-const KIND_LABEL = { study: '스터디카페', library: '도서관', cafe: '카페' };
+const KIND_LABEL = { study: '스터디카페', library: '도서관', cafe: '카페', hobby: '취미' };
 
 function Steady({ s }) {
   if (!s) return null;

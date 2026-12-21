@@ -21,8 +21,8 @@ const MapView = dynamic(
   { ssr: false }
 );
 
-const KIND_LABEL = { study: '스터디카페', library: '도서관', cafe: '카페', etc: '기타' };
-const KIND_CHIPS = [['study', '📚 스터디카페'], ['library', '🏛️ 도서관'], ['cafe', '☕ 카페']];
+const KIND_LABEL = { study: '스터디카페', library: '도서관', cafe: '카페', hobby: '취미', etc: '기타' };
+const KIND_CHIPS = [['study', '📚 스터디카페'], ['library', '🏛️ 도서관'], ['cafe', '☕ 카페'], ['hobby', '🎲 취미']];
 const CD = { measure: 10, vote: 180, fact: 1440, review: 1440 }; // 분
 
 export default function Home() {
@@ -31,7 +31,7 @@ export default function Home() {
   const [sessions, setSessions] = useState([]);
   const [sheet, setSheet] = useState(null); // { placeId } | { cand }
   const [candidates, setCandidates] = useState([]);
-  const [kinds, setKinds] = useState({ study: true, library: true, cafe: true, onlyMood: false });
+  const [kinds, setKinds] = useState({ study: true, library: true, cafe: true, hobby: false, onlyMood: false });
   const [adding, setAdding] = useState(false);
   const [pickMode, setPickMode] = useState(false);
   const [picked, setPicked] = useState(null);
