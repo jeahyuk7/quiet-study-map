@@ -20,6 +20,8 @@ import StudyTimer from '@/components/StudyTimer';
 import MyRecords from '@/components/MyRecords';
 import InstallButton from '@/components/InstallButton';
 import InAppBanner from '@/components/InAppBanner';
+import AccountCard from '@/components/AccountCard';
+import { readReturn, syncOnOpen, backupNow } from '@/lib/account';
 import Onboarding, { ONBOARD_KEY } from '@/components/Onboarding';
 import Sogoni, { stageInfo } from '@/components/Sogoni';
 import StudyRooms from '@/components/StudyRooms';
@@ -27,7 +29,7 @@ import Pioneer from '@/components/Pioneer';
 import ShareCard, { buildCard } from '@/components/ShareCard';
 import { EGGS, EGG_KEYS, loadEggs } from '@/lib/eggs';
 import { EVENT, eventState, cellRanking } from '@/lib/event';
-import { lockBranch, branchMix, levelOf as lvOf, stageOfLevel, ITEMS, BRANCHES, getLook } from '@/lib/level';
+import { lockBranch, branchMix, levelOf as lvOf, stageOfLevel, ITEMS, BRANCHES, getLook, reloadLook } from '@/lib/level';
 
 // 지도는 브라우저에서만. 카카오 키가 없으면 OpenStreetMap 체험 지도.
 const MapView = dynamic(
@@ -80,6 +82,8 @@ export default function Home() {
   const [studyingNow, setStudyingNow] = useState(false);
   const [roomCode, setRoomCode] = useState('');
   const [ev, setEv] = useState(null);
+  const [account, setAccount] = useState(null);
+  const [accNotice, setAccNotice] = useState(null);
   const [contest, setContest] = useState(null);
 
   const { places } = db;
@@ -91,8 +95,21 @@ export default function Home() {
     setFavs(loadFavs());
     setMySpots(loadMySpots());
     try { if (!localStorage.getItem(ONBOARD_KEY)) setShowGuide(true); } catch {}
-    loadMyProfile().then(setMe).catch(() => {});
     setEv(eventState());
+    // 카카오에서 돌아왔으면 결과 표시 + 기록 합치기
+    const ret = readReturn();
+    if (ret) { setAccNotice(ret); setView('me'); }
+    syncOnOpen().then((r) => {
+      if (!r) return;
+      setAccount(r);
+      if (r.added) { setSessions(loadSessions()); setFavs(loadFavs()); setMySpots(loadMySpots()); reloadLook(); setEggTick((t) => t + 1); }
+      setAccNotice((n) => ({ ...(n || {}), added: r.added }));
+      if (ret?.ok === 'linked') setToast('카카오 연결 완료! 이제 기록이 자동 백업돼요');
+      if (ret?.ok === 'restored') setToast(r.added ? `다른 기기 기록 ${r.added}개를 불러왔어요` : '카카오 계정으로 들어왔어요');
+    }).finally(() => loadMyProfile().then(setMe).catch(() => {}));
+    // 앱을 내릴 때마다 백업 (연결된 계정만, 1분에 한 번)
+    const onHide = () => { if (document.visibilityState === 'hidden') backupNow(); };
+    document.addEventListener('visibilitychange', onHide);
     // 초대 링크(?room=코드)로 들어오면 공부방 탭으로
     try {
       const code = new URLSearchParams(location.search).get('room');
@@ -589,6 +606,7 @@ export default function Home() {
               }
               logStudy({ place_id: isMySpot(s.place_id) ? null : s.place_id, minutes: s.minutes, at: s.start })
                 .then(() => territoryOn && loadCells()).catch(() => {});
+              backupNow({ force: true });
             }}
             onStart={(target, mine) => { setStudyingNow(true); setStudying(mine ? '' : target.name); }}
             onBeat={heartbeat}
@@ -601,7 +619,7 @@ export default function Home() {
             onGoMap={() => setView('map')}
           />
         </div>
-        {view === 'room' && <StudyRooms me={me} demo={isDemo} initialCode={roomCode} onSaveProfile={async (p) => { const next = await saveMyProfile(p); setMe(next); refreshRanking(); if (territoryOn) loadCells(); }} />}
+        {view === 'room' && <StudyRooms account={account && !account.linked ? <AccountCard account={account} notice={accNotice} compact /> : null} me={me} demo={isDemo} initialCode={roomCode} onSaveProfile={async (p) => { const next = await saveMyProfile(p); setMe(next); refreshRanking(); if (territoryOn) loadCells(); }} />}
         {view === 'pioneer' && (
           <Pioneer
             me={me}
@@ -614,7 +632,7 @@ export default function Home() {
             event={ev && { ...EVENT, ...ev, ranking: contest, me: me?.id }}
           />
         )}
-        {view === 'me' && <MyRecords mix={mix} onEgg={openEgg} eggTick={eggTick} onShareToday={todayMinutes >= 1 ? () => openSharer({ minutes: todayMinutes, place_name: null, place_id: null, median_db: null, label: '오늘 공부' }) : null} sessions={sessions} onGoTimer={() => setView('timer')} onShowGuide={() => setShowGuide(true)} soundOfPlace={(id) => summaries[id]?.sound?.key ?? null} />}
+        {view === 'me' && <MyRecords account={<AccountCard account={account} notice={accNotice} />} mix={mix} onEgg={openEgg} eggTick={eggTick} onShareToday={todayMinutes >= 1 ? () => openSharer({ minutes: todayMinutes, place_name: null, place_id: null, median_db: null, label: '오늘 공부' }) : null} sessions={sessions} onGoTimer={() => setView('timer')} onShowGuide={() => setShowGuide(true)} soundOfPlace={(id) => summaries[id]?.sound?.key ?? null} />}
       </div>
 
       <nav className="tabs">

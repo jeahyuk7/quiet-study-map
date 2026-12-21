@@ -19,7 +19,7 @@ function startOfWeek() {
   return d;
 }
 
-export default function MyRecords({ sessions, onGoTimer, onShowGuide, soundOfPlace, onShareToday, onEgg, eggTick = 0, mix = [] }) {
+export default function MyRecords({ sessions, onGoTimer, onShowGuide, soundOfPlace, onShareToday, onEgg, eggTick = 0, mix = [], account }) {
   const look = useLook();
   const [slot, setSlot] = useState('head');
   const [eggs, setEggs] = useState({});
@@ -70,6 +70,8 @@ export default function MyRecords({ sessions, onGoTimer, onShowGuide, soundOfPla
           {info.nextStage && <div className="muted tiny">Lv.{info.nextStage.level}에 {info.nextStage.level === 20 ? '최종 진화' : '진화'}!</div>}
         </div>
       </div>
+
+      {account}
 
       {/* 오늘 목표 */}
       <div className="goal-card">

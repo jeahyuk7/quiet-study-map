@@ -122,7 +122,7 @@ function RoomView({ room, onBack, onLeft }) {
   );
 }
 
-export default function StudyRooms({ me, onSaveProfile, initialCode, demo }) {
+export default function StudyRooms({ me, onSaveProfile, initialCode, demo, account }) {
   const [rooms, setRooms] = useState(null);
   const [open, setOpen] = useState(null);
   const [name, setName] = useState('');
@@ -149,6 +149,7 @@ export default function StudyRooms({ me, onSaveProfile, initialCode, demo }) {
       <h2>👥 같이 공부방</h2>
       <p className="muted small" style={{ marginTop: -6 }}>친한 친구 딱 5명까지. 서로 오늘 몇 시간 했는지, 지금 공부 중인지 보여요.</p>
       <ProfileEdit me={me} onSave={onSaveProfile} />
+      {account}
 
       {rooms === null && <p className="muted">불러오는 중…</p>}
       {rooms?.map((r) => (

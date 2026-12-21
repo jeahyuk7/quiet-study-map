@@ -21,4 +21,9 @@
 ## 이미 적용된 것 (서버)
 - `supabase/social.sql` — 익명 계정, 공부방(5명), 개척 랭킹, 땅따먹기
 - `supabase/security.sql` 중 조작 방지 부분 — 기록 도배·하루 16시간 초과·과거 날짜·욕설 닉네임 차단
-- 아직: `supabase/privacy.sql` (위 2번)
+- `supabase/privacy.sql` — 적용 완료 (측정자 숨김)
+- `supabase/account.sql` — 카카오 연결 계정의 기록 백업 테이블 (적용 완료)
+
+## 카카오 로그인 설정 (완료)
+- 카카오: 개인 개발자 비즈 앱 전환, 로그인 ON, 리다이렉트 URI = Supabase 콜백, 동의항목 닉네임(필수)·프로필 사진(선택)·이메일(선택)
+- Supabase: Kakao provider ON (키는 직접 입력), 이메일 없는 사용자 허용, 수동 계정 연결 허용, Site URL·Redirect URL = quiet-study-map.vercel.app

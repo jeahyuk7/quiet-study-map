@@ -284,3 +284,7 @@ a.chip { text-decoration: none; color: inherit; display: inline-flex; align-item
 .cover-back { position: absolute; bottom: 40px; background: none; border: 1px solid #2a2a2a; color: #555; border-radius: 999px; padding: 12px 22px; font-size: 14px; min-height: 44px; }
 .away-tip { position: relative; background: #fff4e6; border: 1px solid #ffc078; border-radius: 12px; padding: 10px 40px 10px 12px; font-size: 13px; line-height: 1.45; }
 .away-tip .icon { position: absolute; right: 2px; top: 2px; }
+.account .kakao-btn { width: 100%; background: #FEE500; border-color: #FEE500; color: rgba(0,0,0,.85); display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 2px; }
+.account .link-btn { display: block; margin: 8px auto 0; }
+.account.linked { border-color: #FEE500; background: #fffdf0; }
+.kakao-dot { width: 34px; height: 34px; border-radius: 50%; background: #FEE500; display: inline-flex; align-items: center; justify-content: center; flex: none; }
