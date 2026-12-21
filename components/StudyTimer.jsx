@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { fmtDuration, fmtMinutes, levelOf, median } from '@/lib/noise';
 import { keepScreenOn, openMic, sampleFor, wait } from '@/lib/mic';
+import TouchSogoni from '@/components/TouchSogoni';
 import Sogoni, { stageInfo } from '@/components/Sogoni';
+import { useLook } from '@/lib/level';
 import { checkNear, markVisit, nearMessage, MEASURE_RADIUS } from '@/lib/geo';
 import { MY_KINDS, isMySpot } from '@/lib/store';
 
@@ -51,7 +53,7 @@ const FOCUS = [
 export default function StudyTimer({
   places, favs = [], mySpots = [], onAddMySpot, onRemoveMySpot,
   initialPlaceId, onSample, onFinish, onRate, onGoMap, totalMinutes = 0,
-  onStart, onBeat, onStopped, onShare, header,
+  onStart, onBeat, onStopped, onShare, header, onEgg,
 }) {
   const allSpots = [...mySpots, ...places];
   const [placeId, setPlaceId] = useState(initialPlaceId || favs.find((f) => places.some((p) => p.id === f)) || mySpots[0]?.id || places[0]?.id || '');
@@ -76,6 +78,7 @@ export default function StudyTimer({
   const [error, setError] = useState('');
   const [sadUntil, setSadUntil] = useState(0);
   const ctl = useRef({});
+  const look = useLook();
 
   useEffect(() => {
     try { const m = localStorage.getItem(MODE_KEY); if (m && MODES[m]) setMode(m); } catch {}
@@ -250,7 +253,7 @@ export default function StudyTimer({
   const elapsed = phase === 'running' && startAt ? now - startAt : 0;
   const ps = phase === 'running' ? pomoState(mode, elapsed) : null;
   const pureMs = Math.max(0, elapsed - restMsOf(mode, elapsed) - away.ms);
-  const info = stageInfo(totalMinutes + pureMs / 60000);
+  const info = stageInfo(totalMinutes + pureMs / 60000, look.branch);
   const mood = now < sadUntil ? 'sad' : ps?.resting ? 'happy' : liveDb == null ? 'neutral' : liveDb < 55 ? 'calm' : 'noisy';
   const say =
     mood === 'sad' ? '어디 갔었어… 기다렸어요'
@@ -266,10 +269,10 @@ export default function StudyTimer({
           <h2>공부 타이머</h2>
           {header}
           <div className="sogoni-box">
-            <Sogoni stage={info.stage} mood="neutral" size={140} />
+            <TouchSogoni stage={info.stage} mood="neutral" size={140} onEgg={onEgg} />
             <div>
-              <b>{info.name}</b>
-              <div className="muted small">{info.next ? `다음 단계까지 ${fmtMinutes(info.minutesToNext)}` : '최고 단계예요!'}</div>
+              <b>Lv.{info.level} {info.name}</b>
+              <div className="muted small">{info.next ? `다음 레벨까지 ${fmtMinutes(info.minutesToNext)}` : '최고 레벨이에요!'}</div>
             </div>
           </div>
           <label className="small muted" htmlFor="placeSel">어디서 공부해요?</label>
@@ -347,8 +350,7 @@ export default function StudyTimer({
             </>
           )}
           <div className="sogoni-stage">
-            <Sogoni stage={info.stage} mood={mood} size={170} />
-            <div className="sogoni-say">{say}</div>
+            <TouchSogoni stage={info.stage} mood={mood} size={170} studying say={say} />
           </div>
           <div className="level-chip" style={{ background: liveLv?.color || '#adb5bd' }}>{liveLv ? `지금 ${liveLv.label}` : '소음 재는 중'}</div>
           <p className="muted small center">

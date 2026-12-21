@@ -24,6 +24,8 @@ import Sogoni, { stageInfo } from '@/components/Sogoni';
 import StudyRooms from '@/components/StudyRooms';
 import Pioneer from '@/components/Pioneer';
 import ShareCard, { buildCard } from '@/components/ShareCard';
+import { EGGS, EGG_KEYS, loadEggs } from '@/lib/eggs';
+import { lockBranch, branchMix, levelOf as lvOf, stageOfLevel, ITEMS, BRANCHES, getLook } from '@/lib/level';
 
 // 지도는 브라우저에서만. 카카오 키가 없으면 OpenStreetMap 체험 지도.
 const MapView = dynamic(
@@ -72,6 +74,7 @@ export default function Home() {
   const [cells, setCells] = useState([]);
   const [myCells, setMyCells] = useState(0);
   const [shareCard, setShareCard] = useState(null);
+  const [eggTick, setEggTick] = useState(0);
   const [studyingNow, setStudyingNow] = useState(false);
   const [roomCode, setRoomCode] = useState('');
 
@@ -183,6 +186,12 @@ export default function Home() {
     return sessions.filter((x) => dayKeyOf(x.start) === k).reduce((a, x) => a + x.minutes, 0);
   }, [sessions]);
   const streak = useMemo(() => streakOf(sessions).days || 0, [sessions]);
+
+  // 최종 진화 갈래: 어디서 제일 많이 공부했는지
+  const findPlace = (id) => (isMySpot(id) ? mySpots.find((s) => s.id === id) : places.find((p) => p.id === id));
+  const mix = useMemo(() => branchMix(sessions, findPlace), [sessions, places, mySpots]);
+  const topBranch = (m) => (m[0]?.minutes > 0 ? m[0].branch : 'scholar');
+  useEffect(() => { if (lvOf(totalMinutes) >= 20) lockBranch(topBranch(mix)); }, [totalMinutes, mix]);
 
   // 현재 열린 상세
   const sheetPlace = sheet?.placeId ? places.find((p) => p.id === sheet.placeId) : null;
@@ -348,11 +357,25 @@ export default function Home() {
   }
 
   const openSharer = (r) => {
-    const info = stageInfo(totalMinutes);
+    const info = stageInfo(totalMinutes, getLook().branch);
     setShareCard(buildCard({
       minutes: r.minutes, label: r.label || '순수 집중', placeName: r.place_name, isPrivate: isMySpot(r.place_id),
       medianDb: r.median_db, streak, stage: info.stage, stageName: info.name, nickname: me?.nickname,
     }));
+  };
+
+  // 숨은 소곤이 발견 → 자랑 팝업 (again: 도감에서 다시 열기)
+  const openEgg = (k, stage, again = false) => {
+    const n = EGG_KEYS.filter((x) => loadEggs()[x]).length;
+    setEggTick((t) => t + 1);
+    setShareCard({
+      big: EGGS[k].name, bigLabel: `"${EGGS[k].line}"`, dateText: `숨은 소곤이 발견! (${n}/${EGG_KEYS.length})`,
+      chips: [{ text: `도감 ${n} / ${EGG_KEYS.length}`, bg: '#e8590c' }, { text: '너도 찾을 수 있어?', bg: '#5a3e2b' }],
+      stage, stageName: '숨은 소곤이', nickname: me?.nickname, mood: k,
+      shareText: `숨은 소곤이 "${EGGS[k].name}" 찾았다! 너도 찾아봐 → quiet-study-map.vercel.app`,
+      title: again ? EGGS[k].name : '🥚 숨은 소곤이를 찾았어요!',
+      note: `아직 ${EGG_KEYS.length - n}마리가 더 숨어 있어요. 친구한테 자랑하고 누가 먼저 다 찾나 내기해봐요.`,
+    });
   };
 
   const timerHeader = (
@@ -494,11 +517,19 @@ export default function Home() {
             initialPlaceId={timerPlaceId}
             onSample={handleTimerSample}
             onFinish={(s) => {
-              const before = stageInfo(totalMinutes).stage;
+              const before = lvOf(totalMinutes);
               const all = saveSession(s);
               setSessions(all);
-              const after = stageInfo(all.reduce((a, x) => a + x.minutes, 0));
-              if (after.stage > before) setLevelUp(after);
+              const after = lvOf(all.reduce((a, x) => a + x.minutes, 0));
+              if (after > before) {
+                const evolve = stageOfLevel(after) > stageOfLevel(before);
+                if (after >= 20 && before < 20) lockBranch(topBranch(branchMix(all, findPlace)));
+                setLevelUp({
+                  level: after, stage: stageOfLevel(after), evolve,
+                  items: ITEMS.filter((it) => it.lv > before && it.lv <= after),
+                  branch: getLook().branch,
+                });
+              }
               logStudy({ place_id: isMySpot(s.place_id) ? null : s.place_id, minutes: s.minutes, at: s.start })
                 .then(() => territoryOn && loadCells()).catch(() => {});
             }}
@@ -507,6 +538,7 @@ export default function Home() {
             onStopped={() => { setStudyingNow(false); setStudying(null); }}
             onShare={openSharer}
             header={timerHeader}
+            onEgg={openEgg}
             totalMinutes={totalMinutes}
             onRate={(id, focus) => setSessions(updateSession(id, { focus }))}
             onGoMap={() => setView('map')}
@@ -524,7 +556,7 @@ export default function Home() {
             onGoMap={() => setView('map')}
           />
         )}
-        {view === 'me' && <MyRecords onShareToday={todayMinutes >= 1 ? () => openSharer({ minutes: todayMinutes, place_name: null, place_id: null, median_db: null, label: '오늘 공부' }) : null} sessions={sessions} onGoTimer={() => setView('timer')} onShowGuide={() => setShowGuide(true)} soundOfPlace={(id) => summaries[id]?.sound?.key ?? null} />}
+        {view === 'me' && <MyRecords mix={mix} onEgg={openEgg} eggTick={eggTick} onShareToday={todayMinutes >= 1 ? () => openSharer({ minutes: todayMinutes, place_name: null, place_id: null, median_db: null, label: '오늘 공부' }) : null} sessions={sessions} onGoTimer={() => setView('timer')} onShowGuide={() => setShowGuide(true)} soundOfPlace={(id) => summaries[id]?.sound?.key ?? null} />}
       </div>
 
       <nav className="tabs">
@@ -537,16 +569,29 @@ export default function Home() {
 
       {toast && <div className="toast">{toast}</div>}
 
-      {shareCard && <ShareCard card={shareCard} onClose={() => setShareCard(null)} />}
+      {shareCard && <ShareCard card={shareCard} title={shareCard.title} note={shareCard.note} onClose={() => setShareCard(null)} />}
 
       {showGuide && <Onboarding onClose={() => setShowGuide(false)} />}
 
       {levelUp && (
         <div className="modal-bg" onClick={() => setLevelUp(null)}>
           <div className="modal levelup" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="레벨업">
-            <div className="ob-art"><Sogoni stage={levelUp.stage} mood="happy" size={170} /></div>
-            <h3>소곤이가 자랐어요!</h3>
-            <p className="ob-body"><b>{levelUp.name}</b>(Lv.{levelUp.stage})이 됐어요. {levelUp.next ? `다음은 ${levelUp.next.name}!` : '최고 단계예요. 진짜 공부 장인!'}</p>
+            <div className="ob-art"><Sogoni stage={levelUp.stage} mood="happy" size={170} mine /></div>
+            <h3>{levelUp.evolve
+              ? (levelUp.stage === 4 ? `${BRANCHES[levelUp.branch]?.name || '소곤이'}로 최종 진화!` : '소곤이가 진화했어요!')
+              : `Lv.${levelUp.level} 달성!`}</h3>
+            <p className="ob-body">
+              {levelUp.evolve && levelUp.stage === 4 && levelUp.branch ? `${BRANCHES[levelUp.branch].desc}. ` : ''}
+              {levelUp.evolve ? `이제 Lv.${levelUp.level}이에요.` : '조금씩 쌓이고 있어요. 계속 같이 공부해요!'}
+            </p>
+            {levelUp.items.length > 0 && (
+              <div className="levelup-items">
+                {levelUp.items.map((it) => (
+                  <div key={it.id} className="item on"><Sogoni stage={levelUp.stage} mine outfit={{ ...getLook().outfit, [it.slot]: it.id }} size={70} /><b>🎁 {it.name}</b></div>
+                ))}
+                <p className="muted tiny" style={{ margin: 0, width: '100%', textAlign: 'center' }}>기록 탭 › 소곤이 꾸미기에서 입혀보세요</p>
+              </div>
+            )}
             <button className="btn primary big" onClick={() => setLevelUp(null)}>좋아요</button>
           </div>
         </div>

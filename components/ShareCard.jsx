@@ -61,10 +61,14 @@ async function draw(canvas, svg, card) {
   ctx.fillText(card.dateText, W / 2, 110);
 
   ctx.fillStyle = '#2b2620';
-  ctx.font = '800 150px sans-serif';
+  let fs = 150;
+  ctx.font = `800 ${fs}px sans-serif`;
+  while (ctx.measureText(card.big).width > W - 120 && fs > 60) { fs -= 6; ctx.font = `800 ${fs}px sans-serif`; }
   ctx.fillText(card.big, W / 2, 290);
   ctx.fillStyle = '#5a3e2b';
-  ctx.font = '700 46px sans-serif';
+  let ls = 46;
+  ctx.font = `700 ${ls}px sans-serif`;
+  while (ctx.measureText(card.bigLabel).width > W - 120 && ls > 26) { ls -= 2; ctx.font = `700 ${ls}px sans-serif`; }
   ctx.fillText(card.bigLabel, W / 2, 360);
 
   try {
@@ -86,7 +90,7 @@ async function draw(canvas, svg, card) {
   ctx.fillText(`${card.nickname ? card.nickname + ' · ' : ''}${card.stageName} · ${SITE}`, W / 2, H - 50);
 }
 
-export default function ShareCard({ card, onClose }) {
+export default function ShareCard({ card, onClose, title, note }) {
   const svgBox = useRef(null);
   const canvas = useRef(null);
   const [url, setUrl] = useState(null);
@@ -115,7 +119,7 @@ export default function ShareCard({ card, onClose }) {
 
   async function share() {
     try {
-      await navigator.share({ files: [file], text: `${card.bigLabel} ${card.big} · ${SITE}` });
+      await navigator.share({ files: [file], text: card.shareText || `${card.bigLabel} ${card.big} · ${SITE}` });
     } catch (e) {
       if (e?.name !== 'AbortError') setMsg('공유하지 못했어요. 저장해서 올려 주세요.');
     }
@@ -125,15 +129,16 @@ export default function ShareCard({ card, onClose }) {
     <div className="modal-bg" onClick={onClose}>
       <div className="modal share-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="공유 카드">
         <div ref={svgBox} style={{ position: 'absolute', left: -9999, top: 0 }} aria-hidden>
-          <Sogoni stage={card.stage} mood="happy" size={200} />
+          <Sogoni stage={card.stage} mood={card.mood || 'happy'} size={200} mine />
         </div>
         <canvas ref={canvas} width={W} height={H} style={{ display: 'none' }} />
+        {title && <h3 className="center" style={{ margin: 0 }}>{title}</h3>}
         {url ? <img src={url} alt="공부 인증 카드" className="share-img" /> : <div className="share-img muted center">카드 만드는 중…</div>}
         <div className="row">
           {canShare && <button className="btn primary grow" onClick={share}>📤 공유하기</button>}
           {url && <a className={`btn grow ${canShare ? '' : 'primary'}`} href={url} download="quiet-study.png">💾 이미지 저장</a>}
         </div>
-        <p className="muted tiny center" style={{ margin: 0 }}>인스타 스토리·카톡에 올려서 친구를 공부방에 불러보세요. 집·학교 이름은 카드에 안 나와요.</p>
+        <p className="muted tiny center" style={{ margin: 0 }}>{note || '인스타 스토리·카톡에 올려서 친구를 공부방에 불러보세요. 집·학교 이름은 카드에 안 나와요.'}</p>
         {msg && <p className="error small">{msg}</p>}
         <button className="btn" onClick={onClose}>닫기</button>
       </div>

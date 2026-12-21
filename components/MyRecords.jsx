@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { SOUNDS, fmtMinutes, focusInsights, levelOf, median, streakOf } from '@/lib/noise';
 import { loadGoal, saveGoal } from '@/lib/store';
 import Sogoni, { stageInfo } from '@/components/Sogoni';
+import TouchSogoni from '@/components/TouchSogoni';
+import { EGGS, EGG_KEYS, loadEggs } from '@/lib/eggs';
+import { useLook, wear, ITEMS, SLOTS, BRANCHES, STAGE_AT } from '@/lib/level';
 
 const GOALS = [60, 120, 180, 240, 360];
 const FOCUS_LABEL = { 1: '😵', 2: '🙂', 3: '🔥' };
@@ -16,7 +19,11 @@ function startOfWeek() {
   return d;
 }
 
-export default function MyRecords({ sessions, onGoTimer, onShowGuide, soundOfPlace, onShareToday }) {
+export default function MyRecords({ sessions, onGoTimer, onShowGuide, soundOfPlace, onShareToday, onEgg, eggTick = 0, mix = [] }) {
+  const look = useLook();
+  const [slot, setSlot] = useState('head');
+  const [eggs, setEggs] = useState({});
+  useEffect(() => { setEggs(loadEggs()); }, [eggTick]);
   const [goal, setGoal] = useState(120);
   useEffect(() => setGoal(loadGoal()), []);
 
@@ -26,7 +33,7 @@ export default function MyRecords({ sessions, onGoTimer, onShowGuide, soundOfPla
   const sum = (list) => list.reduce((a, s) => a + s.minutes, 0);
   const todayMin = sum(sessions.filter((s) => new Date(s.start) >= today));
   const weekMin = sum(sessions.filter((s) => new Date(s.start) >= week));
-  const info = stageInfo(sum(sessions));
+  const info = stageInfo(sum(sessions), look.branch);
   const streak = streakOf(sessions);
   const goalPct = Math.min(100, Math.round((todayMin / goal) * 100));
   const ins = focusInsights(sessions, soundOfPlace);
@@ -52,14 +59,15 @@ export default function MyRecords({ sessions, onGoTimer, onShowGuide, soundOfPla
     <div className="page">
       <h2>내 기록</h2>
       <div className="sogoni-card">
-        <Sogoni stage={info.stage} mood={todayMin >= goal ? 'happy' : sessions.length ? 'calm' : 'neutral'} size={140} />
+        <TouchSogoni stage={info.stage} mood={todayMin >= goal ? 'happy' : sessions.length ? 'calm' : 'neutral'} size={140} onEgg={onEgg} />
         <div className="grow">
-          <div className="muted small">Lv.{info.stage}{streak.days ? ` · 🔥 ${streak.days}일 연속` : ''}</div>
+          <div className="muted small">Lv.{info.level}{streak.days ? ` · 🔥 ${streak.days}일 연속` : ''}</div>
           <b className="sogoni-name">{info.name}</b>
           <div className="rec-bar"><div style={{ width: `${Math.round(info.progress * 100)}%`, background: '#2f9e44' }} /></div>
           <div className="muted small">
-            {info.next ? `${info.next.name}까지 ${fmtMinutes(info.minutesToNext)}` : '최고 단계! 공부 장인이에요'}
+            {info.next ? `Lv.${info.next.level}까지 ${fmtMinutes(info.minutesToNext)}` : '최고 레벨! 공부 장인이에요'}
           </div>
+          {info.nextStage && <div className="muted tiny">Lv.{info.nextStage.level}에 {info.nextStage.level === 20 ? '최종 진화' : '진화'}!</div>}
         </div>
       </div>
 
@@ -82,6 +90,70 @@ export default function MyRecords({ sessions, onGoTimer, onShowGuide, soundOfPla
             : '하루 10분 이상 공부하면 연속 기록이 시작돼요'}
         </div>
         {onShareToday && <button className="btn share-btn" onClick={onShareToday}>📸 오늘 공부 인증 카드</button>}
+      </div>
+
+      {/* 최종 진화 예고 / 결과 */}
+      <div className="card">
+        {look.branch ? (
+          <>
+            <div className="sec-head"><b>🌟 최종 진화: {BRANCHES[look.branch].name}</b></div>
+            <p className="muted small" style={{ margin: 0 }}>{BRANCHES[look.branch].desc}.</p>
+          </>
+        ) : (
+          <>
+            <div className="sec-head"><b>🔮 최종 진화 예고</b><span className="small">Lv.{STAGE_AT[3]}에 결정</span></div>
+            <p className="muted small" style={{ margin: '0 0 8px' }}>가장 많이 공부한 장소에 따라 다른 모습으로 진화해요.</p>
+            <div className="branch-grid">
+              {mix.map((m, i) => (
+                <div key={m.branch} className={`branch ${i === 0 && m.minutes > 0 ? 'lead' : ''}`}>
+                  <Sogoni stage={4} branch={m.branch} outfit={{}} mood="neutral" size={58} />
+                  <b>{BRANCHES[m.branch].name.replace(' 소곤이', '')}</b>
+                  <span className="tiny">{BRANCHES[m.branch].where}</span>
+                  <div className="mini-bar"><div style={{ width: `${Math.round(m.share * 100)}%` }} /></div>
+                  <span className="tiny">{Math.round(m.share * 100)}%</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* 꾸미기 */}
+      <div className="card">
+        <div className="sec-head"><b>🎀 소곤이 꾸미기</b><span className="small">{ITEMS.filter((it) => info.level >= it.lv).length} / {ITEMS.length}</span></div>
+        <div className="chips" role="tablist" style={{ marginBottom: 8 }}>
+          {Object.entries(SLOTS).map(([k, label]) => (
+            <button key={k} role="tab" aria-selected={slot === k} className={`chip ${slot === k ? 'on' : ''}`} onClick={() => setSlot(k)}>{label}</button>
+          ))}
+        </div>
+        <div className="item-grid">
+          {ITEMS.filter((it) => it.slot === slot).map((it) => {
+            const open = info.level >= it.lv;
+            const on = look.outfit?.[slot] === it.id;
+            return (
+              <button key={it.id} className={`item ${on ? 'on' : ''} ${open ? '' : 'locked'}`} disabled={!open} aria-pressed={on} onClick={() => wear(slot, it.id)}>
+                <Sogoni stage={info.stage} mine outfit={{ ...look.outfit, [slot]: it.id }} size={60} />
+                <b>{it.name}</b>
+                <span className="tiny">{open ? (on ? '착용 중' : '눌러서 착용') : `🔒 Lv.${it.lv}`}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="sec-head"><b>🥚 숨은 소곤이</b><span className="small">{EGG_KEYS.filter((k) => eggs[k]).length} / {EGG_KEYS.length}</span></div>
+        <div className="egg-grid">
+          {EGG_KEYS.map((k) => eggs[k] ? (
+            <button key={k} className="egg" onClick={() => onEgg?.(k, info.stage, true)}>
+              <Sogoni stage={info.stage} mood={k} size={56} mine />
+              <b>{EGGS[k].name}</b>
+            </button>
+          ) : (
+            <div key={k} className="egg locked"><span className="q" aria-hidden="true">?</span><span>{EGGS[k].hint}</span></div>
+          ))}
+        </div>
+        <p className="muted tiny" style={{ margin: '6px 0 0' }}>소곤이를 이리저리 만져보면 숨은 모습이 나와요. 공부 중엔 방해하지 않아요.</p>
       </div>
 
       <div className="stat-row">
