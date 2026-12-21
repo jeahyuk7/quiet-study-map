@@ -134,3 +134,31 @@ a.chip { text-decoration: none; color: inherit; display: inline-flex; align-item
 .chip.kind-library.on { background: #1971c2; border-color: #1971c2; }
 .chip.kind-cafe.on { background: #9c6644; border-color: #9c6644; }
 .chip.kind-hobby.on { background: #0c8599; border-color: #0c8599; }
+
+/* 소곤이 */
+.sogoni-box { display: flex; align-items: center; gap: 12px; background: #FBF6EC; border-radius: 16px; padding: 8px 14px; }
+.sogoni-box b { font-size: 17px; }
+.sogoni-stage { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.sogoni-say { background: #fff; border: 2px solid #EADFCB; border-radius: 999px; padding: 6px 14px; font-size: 14px; font-weight: 600; }
+.level-chip { align-self: center; color: #fff; font-weight: 700; padding: 6px 14px; border-radius: 999px; font-size: 14px; }
+.sogoni-card { display: flex; align-items: center; gap: 12px; background: #FBF6EC; border: 2px solid #EADFCB; border-radius: 20px; padding: 10px 16px; }
+.sogoni-name { font-size: 20px; display: block; margin-bottom: 6px; }
+.sogoni { transition: transform .3s; }
+.sogoni.mood-noisy { animation: shiver .4s ease-in-out 2; }
+@keyframes shiver { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-3px) } 75% { transform: translateX(3px) } }
+@media (prefers-reduced-motion: reduce) { .sogoni.mood-noisy { animation: none; } }
+/* 안내 */
+.onboarding, .levelup { position: relative; align-items: center; text-align: center; }
+.ob-skip { position: absolute; top: 8px; right: 8px; }
+.ob-art { min-height: 170px; display: flex; align-items: center; justify-content: center; }
+.ob-body { margin: 0; font-size: 15px; line-height: 1.65; color: #495057; }
+.ob-dots { display: flex; gap: 6px; justify-content: center; margin: 4px 0; }
+.ob-dots span { width: 8px; height: 8px; border-radius: 50%; background: #dee2e6; }
+.ob-dots span.on { background: #2f9e44; width: 20px; border-radius: 999px; }
+.onboarding .row, .levelup .btn { width: 100%; }
+.ob-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 13px; align-items: center; width: 100%; }
+.ob-legend > div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ob-pin { width: 38px; height: 38px; border-radius: 50%; background: #fff; border: 3px solid; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.ob-scale { grid-column: 1 / -1; flex-direction: row !important; justify-content: center; }
+.ob-scale span { width: 44px; height: 14px; border-radius: 4px; }
+.ob-legend .muted { grid-column: 1 / -1; }

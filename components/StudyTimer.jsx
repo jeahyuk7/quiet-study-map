@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { fmtDuration, fmtMinutes, levelOf, median } from '@/lib/noise';
 import { keepScreenOn, openMic, sampleFor, wait } from '@/lib/mic';
+import Sogoni, { stageInfo } from '@/components/Sogoni';
 
 const SAMPLE_MS = 10_000; // 한 번 잴 때 10초
 const EVERY_MS = 5 * 60_000; // 5분마다
 
-export default function StudyTimer({ places, initialPlaceId, onSample, onFinish, onGoMap }) {
+export default function StudyTimer({ places, initialPlaceId, onSample, onFinish, onGoMap, totalMinutes = 0 }) {
   const [placeId, setPlaceId] = useState(initialPlaceId || places[0]?.id || '');
   const [phase, setPhase] = useState('idle'); // idle | running | done
   const [startAt, setStartAt] = useState(null);
@@ -18,7 +19,20 @@ export default function StudyTimer({ places, initialPlaceId, onSample, onFinish,
   const [samples, setSamples] = useState([]);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [sadUntil, setSadUntil] = useState(0);
   const ctl = useRef({});
+
+  // 공부 중에 앱을 나갔다 오면 소곤이가 시무룩
+  useEffect(() => {
+    if (phase !== 'running') return;
+    let leftAt = null;
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') leftAt = Date.now();
+      else if (leftAt && Date.now() - leftAt > 15_000) setSadUntil(Date.now() + 6000);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [phase]);
 
   useEffect(() => {
     if (initialPlaceId) setPlaceId(initialPlaceId);
@@ -101,13 +115,24 @@ export default function StudyTimer({ places, initialPlaceId, onSample, onFinish,
   }
 
   const place = places.find((p) => p.id === placeId);
-  const liveLv = levelOf(sampling ? live : samples.at(-1)?.db);
+  const liveDb = sampling ? live : samples.at(-1)?.db;
+  const liveLv = levelOf(liveDb);
+  const runningMinutes = phase === 'running' && startAt ? (now - startAt) / 60000 : 0;
+  const info = stageInfo(totalMinutes + runningMinutes);
+  const mood = now < sadUntil ? 'sad' : liveDb == null ? 'neutral' : liveDb < 55 ? 'calm' : 'noisy';
 
   return (
     <div className="page">
       {phase === 'idle' && (
         <>
           <h2>공부 타이머</h2>
+          <div className="sogoni-box">
+            <Sogoni stage={info.stage} mood="neutral" size={140} />
+            <div>
+              <b>{info.name}</b>
+              <div className="muted small">{info.next ? `다음 단계까지 ${fmtMinutes(info.minutesToNext)}` : '최고 단계예요!'}</div>
+            </div>
+          </div>
           <p className="muted small">공부하는 동안 5분마다 10초씩 주변 소음을 숫자로만 기록해요. 녹음은 저장되지 않고, 기록은 모두의 소음 지도에 보태져요.</p>
           <label className="small muted" htmlFor="placeSel">어디서 공부해요?</label>
           <select id="placeSel" value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
@@ -123,9 +148,13 @@ export default function StudyTimer({ places, initialPlaceId, onSample, onFinish,
         <>
           <div className="muted small">{place?.name}</div>
           <div className="clock">{fmtDuration(now - startAt)}</div>
-          <div className="gauge" style={{ background: liveLv?.color || 'var(--soft)', color: liveLv ? '#fff' : 'inherit' }}>
-            <span>{liveLv ? liveLv.label : '측정 준비 중'}</span>
+          <div className="sogoni-stage">
+            <Sogoni stage={info.stage} mood={mood} size={180} />
+            <div className="sogoni-say">
+              {mood === 'sad' ? '어디 갔었어… 기다렸어요' : mood === 'calm' ? '조용해서 집중 잘 돼요' : mood === 'noisy' ? '으, 좀 시끄러워요' : '같이 공부해요!'}
+            </div>
           </div>
+          <div className="level-chip" style={{ background: liveLv?.color || '#adb5bd' }}>{liveLv ? `지금 ${liveLv.label}` : '소음 재는 중'}</div>
           <p className="muted small center">
             {sampling ? '지금 소음 재는 중… (10초)' : nextAt ? `다음 측정까지 ${fmtDuration(Math.max(0, nextAt - now))}` : ''}
           </p>

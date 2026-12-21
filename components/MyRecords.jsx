@@ -1,6 +1,7 @@
 'use client';
 
 import { fmtMinutes, levelOf, median } from '@/lib/noise';
+import Sogoni, { stageInfo } from '@/components/Sogoni';
 
 function startOfWeek() {
   const d = new Date();
@@ -10,7 +11,7 @@ function startOfWeek() {
   return d;
 }
 
-export default function MyRecords({ sessions, onGoTimer }) {
+export default function MyRecords({ sessions, onGoTimer, onShowGuide }) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const week = startOfWeek();
@@ -30,9 +31,22 @@ export default function MyRecords({ sessions, onGoTimer }) {
   const places = Object.values(byPlace).sort((a, b) => b.minutes - a.minutes);
   const maxMin = places[0]?.minutes || 1;
 
+  const info = stageInfo(sum(sessions));
+
   return (
     <div className="page">
       <h2>내 기록</h2>
+      <div className="sogoni-card">
+        <Sogoni stage={info.stage} mood={sessions.length ? 'happy' : 'neutral'} size={150} />
+        <div className="grow">
+          <div className="muted small">Lv.{info.stage}</div>
+          <b className="sogoni-name">{info.name}</b>
+          <div className="rec-bar"><div style={{ width: `${Math.round(info.progress * 100)}%`, background: '#2f9e44' }} /></div>
+          <div className="muted small">
+            {info.next ? `${info.next.name}까지 ${fmtMinutes(info.minutesToNext)} 남았어요` : '최고 단계! 공부 장인이에요'}
+          </div>
+        </div>
+      </div>
       <p className="muted tiny">이 기기에만 저장돼요.</p>
       <div className="stat-row">
         <div className="stat"><div className="muted small">오늘</div><b>{fmtMinutes(todayMin)}</b></div>
@@ -60,6 +74,8 @@ export default function MyRecords({ sessions, onGoTimer }) {
           </div>
         );
       })}
+
+      <button className="btn" style={{ marginTop: 16 }} onClick={onShowGuide}>앱 사용법 다시 보기</button>
 
       {sessions.length > 0 && (
         <>

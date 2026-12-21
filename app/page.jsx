@@ -14,6 +14,8 @@ import AddPlaceForm from '@/components/AddPlaceForm';
 import StudyTimer from '@/components/StudyTimer';
 import MyRecords from '@/components/MyRecords';
 import InstallButton from '@/components/InstallButton';
+import Onboarding, { ONBOARD_KEY } from '@/components/Onboarding';
+import Sogoni, { stageInfo } from '@/components/Sogoni';
 
 // 지도는 브라우저에서만. 카카오 키가 없으면 OpenStreetMap 체험 지도.
 const MapView = dynamic(
@@ -44,12 +46,16 @@ export default function Home() {
   const [zoomHint, setZoomHint] = useState(false);
   const [toast, setToast] = useState('');
   const [tick, setTick] = useState(0);
+  const [showGuide, setShowGuide] = useState(false);
+  const [levelUp, setLevelUp] = useState(null);
 
   const { places } = db;
+  const totalMinutes = useMemo(() => sessions.reduce((a, s) => a + s.minutes, 0), [sessions]);
 
   useEffect(() => {
     fetchAll().then(setDb).catch(() => setToast('데이터를 불러오지 못했어요.'));
     setSessions(loadSessions());
+    try { if (!localStorage.getItem(ONBOARD_KEY)) setShowGuide(true); } catch {}
     // 위치 권한을 이미 줬다면 바로 내 위치 표시
     navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') locate(false); }).catch(() => {});
   }, []);
@@ -322,11 +328,18 @@ export default function Home() {
             places={places}
             initialPlaceId={timerPlaceId}
             onSample={handleTimerSample}
-            onFinish={(s) => setSessions(saveSession(s))}
+            onFinish={(s) => {
+              const before = stageInfo(totalMinutes).stage;
+              const all = saveSession(s);
+              setSessions(all);
+              const after = stageInfo(all.reduce((a, x) => a + x.minutes, 0));
+              if (after.stage > before) setLevelUp(after);
+            }}
+            totalMinutes={totalMinutes}
             onGoMap={() => setView('map')}
           />
         )}
-        {view === 'me' && <MyRecords sessions={sessions} onGoTimer={() => setView('timer')} />}
+        {view === 'me' && <MyRecords sessions={sessions} onGoTimer={() => setView('timer')} onShowGuide={() => setShowGuide(true)} />}
       </div>
 
       <nav className="tabs">
@@ -338,6 +351,19 @@ export default function Home() {
       </nav>
 
       {toast && <div className="toast">{toast}</div>}
+
+      {showGuide && <Onboarding onClose={() => setShowGuide(false)} />}
+
+      {levelUp && (
+        <div className="modal-bg" onClick={() => setLevelUp(null)}>
+          <div className="modal levelup" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="레벨업">
+            <div className="ob-art"><Sogoni stage={levelUp.stage} mood="happy" size={170} /></div>
+            <h3>소곤이가 자랐어요!</h3>
+            <p className="ob-body"><b>{levelUp.name}</b>(Lv.{levelUp.stage})이 됐어요. {levelUp.next ? `다음은 ${levelUp.next.name}!` : '최고 단계예요. 진짜 공부 장인!'}</p>
+            <button className="btn primary big" onClick={() => setLevelUp(null)}>좋아요</button>
+          </div>
+        </div>
+      )}
 
       {adding && (
         <AddPlaceForm
