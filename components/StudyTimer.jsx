@@ -51,6 +51,7 @@ const FOCUS = [
 export default function StudyTimer({
   places, favs = [], mySpots = [], onAddMySpot, onRemoveMySpot,
   initialPlaceId, onSample, onFinish, onRate, onGoMap, totalMinutes = 0,
+  onStart, onBeat, onStopped, onShare, header,
 }) {
   const allSpots = [...mySpots, ...places];
   const [placeId, setPlaceId] = useState(initialPlaceId || favs.find((f) => places.some((p) => p.id === f)) || mySpots[0]?.id || places[0]?.id || '');
@@ -163,6 +164,7 @@ export default function StudyTimer({
     setAway({ count: 0, ms: 0 });
     setRated(null);
     setPhase('running');
+    onStart?.(target, mine);
     loop();
   }
 
@@ -182,6 +184,7 @@ export default function StudyTimer({
         if (near.ok) { onSample(c.placeId, res.db, res.spikes, near.dist); setLeftArea(false); }
         else setLeftArea(true);
       }
+      onBeat?.();
       setNextAt(Date.now() + EVERY_MS - SAMPLE_MS);
       await wait(EVERY_MS - SAMPLE_MS, c);
     }
@@ -215,6 +218,7 @@ export default function StudyTimer({
       focus: null,
     };
     if (minutes >= 1) onFinish(session);
+    onStopped?.();
     setResult(session);
     setPhase('done');
   }
@@ -260,6 +264,7 @@ export default function StudyTimer({
       {phase === 'idle' && (
         <>
           <h2>공부 타이머</h2>
+          {header}
           <div className="sogoni-box">
             <Sogoni stage={info.stage} mood="neutral" size={140} />
             <div>
@@ -390,6 +395,7 @@ export default function StudyTimer({
           ) : (
             <p className="muted small">1분 미만은 내 기록에 저장되지 않아요.</p>
           )}
+          {result.minutes >= 1 && <button className="btn big share-btn" onClick={() => onShare?.(result)}>📸 공부 인증 카드 만들기</button>}
           <button className="btn primary big" onClick={() => { setPhase('idle'); setResult(null); }}>새로 시작</button>
         </>
       )}

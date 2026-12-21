@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { levelOf } from '@/lib/noise';
 import { loadKakao, searchNearby, setLastCenter } from '@/lib/kakao';
+import { cellBounds } from '@/lib/social';
 
 const CENTER = { lat: 37.449, lng: 126.703 }; // 인천 구월동 근처
 const NEARBY_MAX_LEVEL = 5; // 이보다 멀리 보면 후보 검색 안 함 (쿼터 보호)
@@ -37,19 +38,20 @@ function pin({ color, size, selected, hollow, icon, label, name, ring }) {
 
 export default function KakaoMap({
   places, summaries, selectedKey, onSelect, addMode, onPick, onCandidate, onCandidates,
-  kinds, myPos, focus, onZoomHint, moodIds, favIds,
+  kinds, myPos, focus, onZoomHint, moodIds, favIds, onView, cells, myId,
 }) {
   const el = useRef(null);
   const map = useRef(null);
   const overlays = useRef([]);
   const candOverlays = useRef([]);
   const meOverlay = useRef(null);
+  const cellShapes = useRef([]);
   const cb = useRef({});
   const kindsRef = useRef(kinds);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [candidates, setCandidates] = useState([]);
-  cb.current = { addMode, onPick, onSelect, onCandidate, onCandidates, onZoomHint };
+  cb.current = { addMode, onPick, onSelect, onCandidate, onCandidates, onZoomHint, onView };
   kindsRef.current = kinds;
 
   async function refreshNearby() {
@@ -58,6 +60,12 @@ export default function KakaoMap({
     const c = m.getCenter();
     setLastCenter({ lat: c.getLat(), lng: c.getLng() });
     const level = m.getLevel();
+    const b = m.getBounds();
+    cb.current.onView?.({
+      lat: c.getLat(), lng: c.getLng(), level,
+      minLat: b.getSouthWest().getLat(), maxLat: b.getNorthEast().getLat(),
+      minLng: b.getSouthWest().getLng(), maxLng: b.getNorthEast().getLng(),
+    });
     const k = kindsRef.current;
     if (level > NEARBY_MAX_LEVEL || k.onlyMood) {
       cb.current.onZoomHint?.(k.onlyMood ? false : 'far');
@@ -157,6 +165,32 @@ export default function KakaoMap({
       return o;
     });
   }, [ready, candidates, places, selectedKey]);
+
+  // 땅따먹기: 칸마다 주인 색 (내 땅은 진하게)
+  useEffect(() => {
+    if (!ready) return;
+    const { kakao } = window;
+    cellShapes.current.forEach((o) => o.setMap(null));
+    cellShapes.current = (cells || []).flatMap((c) => {
+      const b = cellBounds(c);
+      const mine = c.user_id === myId;
+      const rect = new kakao.maps.Rectangle({
+        bounds: new kakao.maps.LatLngBounds(new kakao.maps.LatLng(b.south, b.west), new kakao.maps.LatLng(b.north, b.east)),
+        strokeWeight: mine ? 3 : 1, strokeColor: c.color, strokeOpacity: 0.9,
+        fillColor: c.color, fillOpacity: mine ? 0.38 : 0.22, zIndex: 1,
+      });
+      rect.setMap(map.current);
+      const tag = document.createElement('div');
+      tag.className = 'cell-tag';
+      tag.textContent = `${mine ? '🚩 내 땅' : c.nickname}`;
+      tag.style.borderColor = c.color;
+      const label = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(b.north, (b.west + b.east) / 2), content: tag, xAnchor: 0.5, yAnchor: 0, zIndex: 2,
+      });
+      label.setMap(map.current);
+      return [rect, label];
+    });
+  }, [ready, cells, myId]);
 
   // 내 위치
   useEffect(() => {

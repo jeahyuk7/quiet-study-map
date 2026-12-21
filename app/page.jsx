@@ -5,10 +5,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchAll, addPlace, addMeasurement, addVote, addFact, addReview, isDemo,
   cooldownLeft, markCooldown, loadSessions, saveSession, updateSession,
-  loadFavs, toggleFav, loadMySpots, addMySpot, removeMySpot,
+  loadFavs, toggleFav, loadMySpots, addMySpot, removeMySpot, isMySpot,
 } from '@/lib/store';
-import { summarize, summarizeFacts, slotOf, levelOf, currentDb, distanceM, SLOTS, FACTS, MOOD_TAG } from '@/lib/noise';
-import { HAS_KAKAO } from '@/lib/kakao';
+import {
+  loadMyProfile, saveMyProfile, setStudying, heartbeat, logStudy, pioneerRanking, pioneersOf, territory,
+} from '@/lib/social';
+import { summarize, summarizeFacts, slotOf, levelOf, currentDb, distanceM, SLOTS, FACTS, MOOD_TAG, streakOf, fmtMinutes } from '@/lib/noise';
+import { HAS_KAKAO, regionAt, regionStudyPlaces } from '@/lib/kakao';
 import { checkNear, nearMessage, markVisit, visitedRecently, MEASURE_RADIUS, VISIT_RADIUS } from '@/lib/geo';
 import PlaceSheet from '@/components/PlaceSheet';
 import Measure from '@/components/Measure';
@@ -18,6 +21,9 @@ import MyRecords from '@/components/MyRecords';
 import InstallButton from '@/components/InstallButton';
 import Onboarding, { ONBOARD_KEY } from '@/components/Onboarding';
 import Sogoni, { stageInfo } from '@/components/Sogoni';
+import StudyRooms from '@/components/StudyRooms';
+import Pioneer from '@/components/Pioneer';
+import ShareCard, { buildCard } from '@/components/ShareCard';
 
 // 지도는 브라우저에서만. 카카오 키가 없으면 OpenStreetMap 체험 지도.
 const MapView = dynamic(
@@ -28,9 +34,12 @@ const MapView = dynamic(
 const KIND_LABEL = { study: '스터디카페', library: '도서관', cafe: '카페', hobby: '취미', etc: '기타' };
 const KIND_CHIPS = [['study', '📚 스터디카페'], ['library', '🏛️ 도서관'], ['cafe', '☕ 카페'], ['hobby', '🎲 취미']];
 const CD = { measure: 10, vote: 180, fact: 1440, review: 1440 }; // 분
+const TABS = [['timer', '⏱️', '타이머'], ['map', '🗺️', '지도'], ['room', '👥', '공부방'], ['pioneer', '🚩', '개척'], ['me', '📊', '기록']];
+const WORLD = { minLat: 33, maxLat: 39, minLng: 124, maxLng: 132 };
+const dayKeyOf = (d) => new Date(d).toLocaleDateString('sv-SE');
 
 export default function Home() {
-  const [view, setView] = useState('map'); // map | timer | me
+  const [view, setView] = useState('timer'); // timer | map | room | pioneer | me
   const [db, setDb] = useState({ places: [], measurements: [], votes: [], facts: [], reviews: [] });
   const [sessions, setSessions] = useState([]);
   const [sheet, setSheet] = useState(null); // { placeId } | { cand }
@@ -55,6 +64,16 @@ export default function Home() {
   const [checking, setChecking] = useState(false);
   const measureDist = useRef(null);
   const [levelUp, setLevelUp] = useState(null);
+  const [me, setMe] = useState(null);
+  const [ranking, setRanking] = useState(null);
+  const [mapView, setMapView] = useState(null);
+  const [regionInfo, setRegionInfo] = useState(null); // { region, items }
+  const [territoryOn, setTerritoryOn] = useState(false);
+  const [cells, setCells] = useState([]);
+  const [myCells, setMyCells] = useState(0);
+  const [shareCard, setShareCard] = useState(null);
+  const [studyingNow, setStudyingNow] = useState(false);
+  const [roomCode, setRoomCode] = useState('');
 
   const { places } = db;
   const totalMinutes = useMemo(() => sessions.reduce((a, s) => a + s.minutes, 0), [sessions]);
@@ -65,6 +84,16 @@ export default function Home() {
     setFavs(loadFavs());
     setMySpots(loadMySpots());
     try { if (!localStorage.getItem(ONBOARD_KEY)) setShowGuide(true); } catch {}
+    loadMyProfile().then(setMe).catch(() => {});
+    // 초대 링크(?room=코드)로 들어오면 공부방 탭으로
+    try {
+      const code = new URLSearchParams(location.search).get('room');
+      if (code) {
+        setRoomCode(code.toUpperCase().slice(0, 6));
+        setView('room');
+        history.replaceState(null, '', location.pathname);
+      }
+    } catch {}
     // 위치 권한을 이미 줬다면 바로 내 위치 표시
     navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') locate(false); }).catch(() => {});
   }, []);
@@ -92,6 +121,70 @@ export default function Home() {
   }, [places, byPlace]);
 
   const nowSlot = slotOf(new Date());
+
+  // ---- 개척 ----
+  const pioneers = useMemo(() => pioneersOf(db.measurements), [db.measurements]);
+  const people = useMemo(() => {
+    const m = Object.fromEntries((ranking || []).map((r) => [r.user_id, r]));
+    if (me) m[me.id] = { ...m[me.id], ...me };
+    return m;
+  }, [ranking, me]);
+  const pioneerOf = (placeId) => {
+    const uid = placeId && pioneers[placeId];
+    if (!uid) return null;
+    const who = people[uid];
+    return { nickname: who?.nickname || '개척자', color: who?.color || '#495057', isMe: uid === me?.id };
+  };
+  const refreshRanking = () => pioneerRanking(db.measurements).then(setRanking).catch(() => setRanking((r) => r || []));
+  useEffect(() => {
+    const t = setTimeout(refreshRanking, 800);
+    return () => clearTimeout(t);
+  }, [db.measurements.length, me?.id]);
+
+  // 지금 보는 동네 개척 현황
+  useEffect(() => {
+    if (!HAS_KAKAO || !mapView || mapView.level > 6) return;
+    const t = setTimeout(async () => {
+      try {
+        const region = await regionAt(mapView.lat, mapView.lng);
+        if (!region) return;
+        if (regionInfo?.region.code === region.code) return;
+        const items = await regionStudyPlaces(region);
+        setRegionInfo({ region, items });
+      } catch {}
+    }, 700);
+    return () => clearTimeout(t);
+  }, [mapView]);
+  const region = useMemo(() => {
+    if (!regionInfo) return null;
+    const byKakao = Object.fromEntries(places.filter((p) => p.kakao_id).map((p) => [p.kakao_id, p]));
+    const done = regionInfo.items.filter((it) => byKakao[it.kakao_id] && pioneers[byKakao[it.kakao_id].id]);
+    const left = regionInfo.items.filter((it) => !(byKakao[it.kakao_id] && pioneers[byKakao[it.kakao_id].id]));
+    return { dong: regionInfo.region.dong, total: regionInfo.items.length, done: done.length, left };
+  }, [regionInfo, places, pioneers]);
+
+  // 땅따먹기
+  async function loadCells() {
+    if (!territoryOn || !mapView) return setCells([]);
+    if (mapView.level > 7) { setCells([]); return setToast('땅은 지도를 조금 더 확대해야 보여요'); }
+    try { setCells(await territory(mapView, db)); } catch { setToast('땅 정보를 불러오지 못했어요.'); }
+  }
+  useEffect(() => {
+    const t = setTimeout(loadCells, 500);
+    return () => clearTimeout(t);
+  }, [territoryOn, mapView]);
+  async function countMyCells() {
+    if (!me) return;
+    try { setMyCells((await territory(WORLD, db)).filter((c) => c.user_id === me.id).length); } catch {}
+  }
+  useEffect(() => { if (view === 'pioneer') { countMyCells(); refreshRanking(); } }, [view, me?.id]);
+
+  // 오늘 공부 · 연속
+  const todayMinutes = useMemo(() => {
+    const k = dayKeyOf(Date.now());
+    return sessions.filter((x) => dayKeyOf(x.start) === k).reduce((a, x) => a + x.minutes, 0);
+  }, [sessions]);
+  const streak = useMemo(() => streakOf(sessions).days || 0, [sessions]);
 
   // 현재 열린 상세
   const sheetPlace = sheet?.placeId ? places.find((p) => p.id === sheet.placeId) : null;
@@ -214,10 +307,14 @@ export default function Home() {
     setMeasuring(true);
   }
   const handleMeasured = (value, extra = {}) => act(async (p) => {
-    push('measurements', await addMeasurement({ place_id: p.id, db: value, source: 'quick', spikes: extra.spikes, sound: extra.sound, dist_m: measureDist.current }));
+    const wasOpen = !pioneers[p.id];
+    const row = await addMeasurement({ place_id: p.id, db: value, source: 'quick', spikes: extra.spikes, sound: extra.sound, dist_m: measureDist.current });
+    push('measurements', row);
     markCooldown('measure', p.id);
     setMeasuring(false);
-    setToast('기록했어요. 고마워요!');
+    const firstHere = wasOpen && extra.sound !== 'transient' && (row.user_id ? row.user_id === me?.id : isDemo);
+    setToast(firstHere ? `🚩 개척 성공! ${p.name}의 개척자가 됐어요` : '기록했어요. 고마워요!');
+    if (territoryOn) loadCells();
   }, '측정값을 저장하지 못했어요.');
 
   const handleFav = () => act(async (p) => { setFavs(toggleFav(p.id)); }, '즐겨찾기를 저장하지 못했어요.');
@@ -250,6 +347,22 @@ export default function Home() {
     setAdding(false);
     setPickMode(false);
   }
+
+  const openSharer = (r) => {
+    const info = stageInfo(totalMinutes);
+    setShareCard(buildCard({
+      minutes: r.minutes, label: r.label || '순수 집중', placeName: r.place_name, isPrivate: isMySpot(r.place_id),
+      medianDb: r.median_db, streak, stage: info.stage, stageName: info.name, nickname: me?.nickname,
+    }));
+  };
+
+  const timerHeader = (
+    <div className="today-row">
+      <span>오늘 <b>{fmtMinutes(todayMinutes)}</b></span>
+      {streak > 0 && <span>🔥 <b>{streak}일</b> 연속</span>}
+      {region && <button className="chip" onClick={() => setView('pioneer')}>🚩 {region.dong} {region.done}/{region.total} 개척</button>}
+    </div>
+  );
 
   return (
     <div className="app">
@@ -286,7 +399,17 @@ export default function Home() {
             onZoomHint={setZoomHint}
             moodIds={moodIds}
             favIds={favs}
+            onView={setMapView}
+            cells={territoryOn ? cells : []}
+            myId={me?.id}
           />
+
+          {!pickMode && !sheet && !showList && (
+            <div className="map-tools">
+              <button className={`chip territory ${territoryOn ? 'on' : ''}`} onClick={() => setTerritoryOn((v) => !v)}>🟩 땅따먹기{territoryOn ? ` · 내 땅 ${cells.filter((c) => c.user_id === me?.id).length}칸` : ''}</button>
+              {region && <button className="chip region" onClick={() => setView('pioneer')}>🚩 {region.dong} {region.done}/{region.total}</button>}
+            </div>
+          )}
 
           {pickMode && <div className="banner">추가할 위치를 지도에서 눌러 주세요</div>}
           {!pickMode && !sheet && !showList && HAS_KAKAO && (
@@ -355,13 +478,14 @@ export default function Home() {
               onFav={handleFav}
               checking={checking}
               onMeasure={openMeasure}
+              pioneer={pioneerOf(sheetPlace?.id)}
               onStudy={handleStudy}
               onClose={() => setSheet(null)}
             />
           )}
         </div>
 
-        {view === 'timer' && (
+        <div style={{ display: view === 'timer' ? 'contents' : 'none' }}>
           <StudyTimer
             places={places}
             favs={favs}
@@ -376,24 +500,45 @@ export default function Home() {
               setSessions(all);
               const after = stageInfo(all.reduce((a, x) => a + x.minutes, 0));
               if (after.stage > before) setLevelUp(after);
+              logStudy({ place_id: isMySpot(s.place_id) ? null : s.place_id, minutes: s.minutes, at: s.start })
+                .then(() => territoryOn && loadCells()).catch(() => {});
             }}
+            onStart={(target, mine) => { setStudyingNow(true); setStudying(mine ? '' : target.name); }}
+            onBeat={heartbeat}
+            onStopped={() => { setStudyingNow(false); setStudying(null); }}
+            onShare={openSharer}
+            header={timerHeader}
             totalMinutes={totalMinutes}
             onRate={(id, focus) => setSessions(updateSession(id, { focus }))}
             onGoMap={() => setView('map')}
           />
+        </div>
+        {view === 'room' && <StudyRooms me={me} demo={isDemo} initialCode={roomCode} onSaveProfile={async (p) => { const next = await saveMyProfile(p); setMe(next); refreshRanking(); if (territoryOn) loadCells(); }} />}
+        {view === 'pioneer' && (
+          <Pioneer
+            me={me}
+            ranking={ranking}
+            region={region}
+            myCells={myCells}
+            onShowTerritory={() => { setTerritoryOn(true); setView('map'); }}
+            onOpenPlace={(p) => { setView('map'); openCandidate(p); }}
+            onGoMap={() => setView('map')}
+          />
         )}
-        {view === 'me' && <MyRecords sessions={sessions} onGoTimer={() => setView('timer')} onShowGuide={() => setShowGuide(true)} soundOfPlace={(id) => summaries[id]?.sound?.key ?? null} />}
+        {view === 'me' && <MyRecords onShareToday={todayMinutes >= 1 ? () => openSharer({ minutes: todayMinutes, place_name: null, place_id: null, median_db: null, label: '오늘 공부' }) : null} sessions={sessions} onGoTimer={() => setView('timer')} onShowGuide={() => setShowGuide(true)} soundOfPlace={(id) => summaries[id]?.sound?.key ?? null} />}
       </div>
 
       <nav className="tabs">
-        {[['map', '🗺️', '지도'], ['timer', '⏱️', '타이머'], ['me', '📊', '내 기록']].map(([k, icon, label]) => (
+        {TABS.map(([k, icon, label]) => (
           <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>
-            <span>{icon}</span>{label}
+            <span>{k === 'timer' && studyingNow && view !== 'timer' ? '🟢' : icon}</span>{label}
           </button>
         ))}
       </nav>
 
       {toast && <div className="toast">{toast}</div>}
+
+      {shareCard && <ShareCard card={shareCard} onClose={() => setShareCard(null)} />}
 
       {showGuide && <Onboarding onClose={() => setShowGuide(false)} />}
 

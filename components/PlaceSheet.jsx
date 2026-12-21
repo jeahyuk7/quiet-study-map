@@ -24,7 +24,7 @@ function timeAgo(iso) {
 export default function PlaceSheet({
   place, phone, summary, facts, reviews, locks, distance,
   onVote, onFact, onReview, onMeasure, onStudy, onClose,
-  visited, fav, onFav, checking,
+  visited, fav, onFav, checking, pioneer,
 }) {
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState('');
@@ -61,6 +61,12 @@ export default function PlaceSheet({
           <button className={`icon star ${fav ? 'on' : ''}`} onClick={onFav} aria-label={fav ? '즐겨찾기 해제' : '즐겨찾기'} aria-pressed={fav}>{fav ? '★' : '☆'}</button>
           <button className="icon" onClick={onClose} aria-label="닫기">✕</button>
         </div>
+      </div>
+
+      <div className={`pioneer-line ${pioneer ? '' : 'open'}`}>
+        {pioneer
+          ? <>🚩 개척자 <b style={{ color: pioneer.color }}>{pioneer.nickname}</b>{pioneer.isMe ? ' (나)' : ''}</>
+          : <>🏳️ 아직 개척자가 없어요 · 여기서 처음 소음을 재면 내 이름이 남아요</>}
       </div>
 
       <div className="links">

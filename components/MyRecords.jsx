@@ -16,7 +16,7 @@ function startOfWeek() {
   return d;
 }
 
-export default function MyRecords({ sessions, onGoTimer, onShowGuide, soundOfPlace }) {
+export default function MyRecords({ sessions, onGoTimer, onShowGuide, soundOfPlace, onShareToday }) {
   const [goal, setGoal] = useState(120);
   useEffect(() => setGoal(loadGoal()), []);
 
@@ -81,6 +81,7 @@ export default function MyRecords({ sessions, onGoTimer, onShowGuide, soundOfPla
             ? `하루 10분 이상 공부한 날이 ${streak.days}일째 이어지고 있어요${streak.todayDone ? '' : ' · 오늘도 이어가요!'}`
             : '하루 10분 이상 공부하면 연속 기록이 시작돼요'}
         </div>
+        {onShareToday && <button className="btn share-btn" onClick={onShareToday}>📸 오늘 공부 인증 카드</button>}
       </div>
 
       <div className="stat-row">

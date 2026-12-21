@@ -185,3 +185,54 @@ a.chip { text-decoration: none; color: inherit; display: inline-flex; align-item
 .chip.visited { background: #EAF6EC; border-color: #b2dfbb; color: #1f7a35; font-weight: 600; }
 .link-btn { background: none; border: none; color: #868e96; text-decoration: underline; font-size: 13px; cursor: pointer; padding: 8px 0; align-self: flex-start; min-height: 36px; }
 .sound-pick input { font-size: 16px; padding: 10px; border: 1px solid #dee2e6; border-radius: 10px; }
+
+/* v0.9 함께 · 개척 · 땅따먹기 */
+.page input { font-size: 16px; padding: 12px; border: 1px solid #dee2e6; border-radius: 10px; width: 100%; background: #fff; }
+.card { background: #fff; border: 1px solid #e9ecef; border-radius: 14px; padding: 12px 14px; box-shadow: 0 1px 6px rgba(0,0,0,.04); }
+.col { display: flex; flex-direction: column; gap: 8px; }
+.right { text-align: right; }
+.small-btn { min-height: 36px; padding: 6px 12px; font-size: 13px; box-shadow: none; }
+.danger-text { color: #e03131 !important; }
+.today-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 14px; margin: -4px 0 4px; }
+.today-row .chip { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+
+.map-tools { position: absolute; top: 160px; left: 12px; z-index: 450; display: flex; gap: 6px; flex-wrap: wrap; }
+.map-tools .chip { min-height: 34px; padding: 5px 11px; font-size: 13px; font-weight: 700; box-shadow: 0 1px 6px rgba(0,0,0,.12); }
+.map-tools .chip.territory.on { background: #2b8a3e; border-color: #2b8a3e; color: #fff; }
+.map-tools .chip.region { background: #fff9db; border-color: #fab005; }
+.cell-tag { background: rgba(255,255,255,.92); border: 2px solid; border-radius: 999px; padding: 1px 7px; font-size: 11px; font-weight: 700; white-space: nowrap; margin-top: 3px; color: #212529; }
+
+.pioneer-line { margin: 6px 0 2px; font-size: 13px; padding: 6px 10px; border-radius: 10px; background: #f8f9fa; }
+.pioneer-line.open { background: #fff9db; color: #8a6100; }
+
+.profile-card .avatar, .member .avatar { flex: none; }
+.avatar { width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 15px; }
+.color-dot { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px #ced4da; cursor: pointer; }
+.color-dot.on { box-shadow: 0 0 0 3px #212529; }
+.room-item { border: 1px solid #e9ecef; border-radius: 14px; }
+.empty-room { background: #f8f9fa; border-radius: 14px; padding: 14px; font-size: 14px; color: #495057; text-align: center; }
+.room-head { margin: 6px 0 4px; }
+.code, .code-input { font-family: ui-monospace, monospace; letter-spacing: 2px; }
+.seats { display: flex; gap: 10px; justify-content: center; margin: 10px 0; }
+.seat { width: 46px; height: 46px; border-radius: 50%; border: 2px dashed #ced4da; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; position: relative; }
+.seat.taken { border: none; }
+.seat.live::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 13px; height: 13px; border-radius: 50%; background: #40c057; border: 2px solid #fff; }
+.member-list { display: flex; flex-direction: column; gap: 6px; }
+.member { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #fff; border: 1px solid #f1f3f5; }
+.member.me { background: #ebfbee; border-color: #b2f2bb; }
+.member .rank { width: 24px; text-align: center; font-weight: 800; color: #868e96; }
+.live-dot { color: #2b8a3e; font-weight: 700; }
+
+.bar { height: 10px; background: #f1f3f5; border-radius: 999px; overflow: hidden; margin: 8px 0 4px; }
+.bar > div { height: 100%; background: linear-gradient(90deg, #fab005, #2f9e44); border-radius: 999px; }
+.badge-big { display: inline-block; font-weight: 800; padding: 6px 12px; border-radius: 999px; background: #e9ecef; margin-bottom: 8px; }
+.badge-big.gold { background: linear-gradient(90deg, #ffe066, #fab005); color: #5c3d00; }
+.gold-text { color: #b8860b; font-weight: 700; }
+
+.share-modal { align-items: stretch; }
+.share-img { width: 100%; max-width: 320px; align-self: center; border-radius: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.15); aspect-ratio: 1080 / 1350; display: flex; align-items: center; justify-content: center; }
+.share-modal a.btn { text-align: center; text-decoration: none; color: inherit; display: inline-flex; align-items: center; justify-content: center; }
+.share-modal a.btn.primary { color: #fff; }
+.share-btn { background: #fff4e2; border-color: #f1c98f; }
+.tabs button { font-size: 11px; }
+.row .btn.small-btn { flex: none; }

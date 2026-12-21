@@ -2,25 +2,42 @@
 
 // 카카오 키가 없을 때 쓰는 체험용 지도 (OpenStreetMap)
 import { useEffect } from 'react';
-import { MapContainer, TileLayer, CircleMarker, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, CircleMarker, Tooltip, Rectangle, useMap, useMapEvents } from 'react-leaflet';
+import { cellBounds } from '@/lib/social';
 import { levelOf } from '@/lib/noise';
 
 const CENTER = [37.449, 126.703];
 
-function Events({ addMode, onPick, focus }) {
+function Events({ addMode, onPick, focus, onView }) {
   const map = useMap();
-  useMapEvents({ click(e) { if (addMode) onPick(e.latlng); } });
+  const report = () => {
+    const b = map.getBounds();
+    const c = map.getCenter();
+    onView?.({ lat: c.lat, lng: c.lng, level: 19 - map.getZoom(), minLat: b.getSouth(), maxLat: b.getNorth(), minLng: b.getWest(), maxLng: b.getEast() });
+  };
+  useMapEvents({ click(e) { if (addMode) onPick(e.latlng); }, moveend: report });
+  useEffect(() => { report(); }, []);
   useEffect(() => {
     if (focus) map.panTo([focus.lat, focus.lng]);
   }, [focus, map]);
   return null;
 }
 
-export default function NoiseMap({ places, summaries, selectedKey, onSelect, addMode, onPick, kinds, myPos, focus, moodIds }) {
+export default function NoiseMap({ places, summaries, selectedKey, onSelect, addMode, onPick, kinds, myPos, focus, moodIds, onView, cells, myId }) {
   return (
     <MapContainer center={CENTER} zoom={15} className="map" zoomControl={false}>
       <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-      <Events addMode={addMode} onPick={onPick} focus={focus} />
+      <Events addMode={addMode} onPick={onPick} focus={focus} onView={onView} />
+      {(cells || []).map((c) => {
+        const b = cellBounds(c);
+        const mine = c.user_id === myId;
+        return (
+          <Rectangle key={`${c.cy}:${c.cx}`} bounds={[[b.south, b.west], [b.north, b.east]]}
+            pathOptions={{ color: c.color, weight: mine ? 3 : 1, fillColor: c.color, fillOpacity: mine ? 0.38 : 0.22 }}>
+            <Tooltip permanent direction="top">{mine ? '🚩 내 땅' : c.nickname}</Tooltip>
+          </Rectangle>
+        );
+      })}
       {places.filter((p) => kinds[p.kind] !== false && (!kinds.onlyMood || moodIds?.has(p.id))).map((p) => {
         const lv = levelOf(summaries[p.id]?.overall);
         const selected = selectedKey === `p:${p.id}`;
