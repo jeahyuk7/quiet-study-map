@@ -1,5 +1,5 @@
 // 조용한 공부 지도 서비스워커: 앱 껍데기만 캐시 (지도·데이터는 항상 새로 받음)
-const CACHE = 'quiet-map-v1';
+const CACHE = 'quiet-map-v2';
 const SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -34,6 +34,14 @@ self.addEventListener('fetch', (e) => {
 
   // 페이지: 네트워크 우선, 끊기면 캐시
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).catch(() => caches.match('/')));
+    e.respondWith(
+      fetch(req)
+        .then((res) => {
+          // 최신 화면을 오프라인용으로 갱신
+          if (res.ok && url.pathname === '/') { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/', copy)); }
+          return res;
+        })
+        .catch(() => caches.match('/'))
+    );
   }
 });

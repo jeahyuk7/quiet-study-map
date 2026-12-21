@@ -4,7 +4,7 @@
 import { useEffect } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Tooltip, Rectangle, useMap, useMapEvents } from 'react-leaflet';
 import { cellBounds } from '@/lib/social';
-import { levelOf } from '@/lib/noise';
+import { focusBand } from '@/lib/noise';
 
 const CENTER = [37.449, 126.703];
 
@@ -23,7 +23,7 @@ function Events({ addMode, onPick, focus, onView }) {
   return null;
 }
 
-export default function NoiseMap({ places, summaries, selectedKey, onSelect, addMode, onPick, kinds, myPos, focus, moodIds, onView, cells, myId }) {
+export default function NoiseMap({ places, summaries, scores = {}, selectedKey, onSelect, addMode, onPick, kinds, myPos, focus, moodIds, onView, cells, myId }) {
   return (
     <MapContainer center={CENTER} zoom={15} className="map" zoomControl={false}>
       <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
@@ -39,7 +39,7 @@ export default function NoiseMap({ places, summaries, selectedKey, onSelect, add
         );
       })}
       {places.filter((p) => kinds[p.kind] !== false && (!kinds.onlyMood || moodIds?.has(p.id))).map((p) => {
-        const lv = levelOf(summaries[p.id]?.overall);
+        const lv = focusBand(scores[p.id]);
         const selected = selectedKey === `p:${p.id}`;
         return (
           <CircleMarker
@@ -49,7 +49,7 @@ export default function NoiseMap({ places, summaries, selectedKey, onSelect, add
             pathOptions={{ color: selected ? '#111' : '#fff', weight: selected ? 3 : 2, fillColor: lv ? lv.color : '#adb5bd', fillOpacity: 0.9 }}
             eventHandlers={{ click: () => onSelect(p) }}
           >
-            <Tooltip direction="top" offset={[0, -8]}>{p.name} · {lv ? lv.label : '측정 전'}</Tooltip>
+            <Tooltip direction="top" offset={[0, -8]}>{p.name} · {lv ? `${scores[p.id]}점 ${lv.label}` : '측정 전'}</Tooltip>
           </CircleMarker>
         );
       })}

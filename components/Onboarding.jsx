@@ -21,11 +21,11 @@ const STEPS = [
           <span style={{ background: '#2f9e44' }} /><span style={{ background: '#94b816' }} />
           <span style={{ background: '#f59f00' }} /><span style={{ background: '#e03131' }} />
         </div>
-        <div className="muted small">안쪽 색: 아주 조용 → 시끄러움</div>
+        <div className="muted small">집중 점수: 최고(80+) → 어려움</div>
       </div>
     ),
     title: '지도 보는 법',
-    body: '핀의 테두리는 장소 종류, 안쪽 색은 평소 소음이에요. 안쪽이 흰 핀은 아직 아무도 안 잰 곳이라, 처음 기록하면 개척자가 돼요.',
+    body: '핀의 테두리는 장소 종류, 안쪽 숫자는 집중 점수(0~100)예요. 소음 크기에 대화·음악·튀는 소리와 다녀온 사람들 투표까지 합친 점수라 폰마다 마이크가 달라도 덜 흔들려요. 흰 핀은 아직 아무도 안 잰 곳이라, 처음 기록하면 개척자가 돼요.',
   },
   {
     art: <Sogoni stage={2} mood="calm" size={150} />,

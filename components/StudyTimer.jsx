@@ -1,5 +1,6 @@
 'use client';
 
+import { micErrorText } from '@/lib/inapp';
 import { useEffect, useRef, useState } from 'react';
 import { fmtDuration, fmtMinutes, levelOf, median } from '@/lib/noise';
 import { keepScreenOn, openMic, sampleFor, wait } from '@/lib/mic';
@@ -79,6 +80,9 @@ export default function StudyTimer({
   const [sadUntil, setSadUntil] = useState(0);
   const ctl = useRef({});
   const look = useLook();
+  const pendingStart = useRef(false);
+  const [cover, setCover] = useState(false);
+  const [awayTip, setAwayTip] = useState(false);
 
   useEffect(() => {
     try { const m = localStorage.getItem(MODE_KEY); if (m && MODES[m]) setMode(m); } catch {}
@@ -98,6 +102,7 @@ export default function StudyTimer({
           ctl.current.away = { count: (ctl.current.away?.count || 0) + 1, ms: (ctl.current.away?.ms || 0) + gone };
           setAway(ctl.current.away);
           setSadUntil(Date.now() + 6000);
+          setAwayTip(true);
         }
       }
     };
@@ -152,7 +157,7 @@ export default function StudyTimer({
     try {
       mic = await openMic();
     } catch {
-      setError('마이크 권한이 필요해요. 소음은 숫자로만 기록되고 녹음은 저장되지 않아요.');
+      setError(micErrorText('마이크 권한이 필요해요. 소음은 숫자로만 기록되고 녹음은 저장되지 않아요.'));
       return;
     }
     const t0 = Date.now();
@@ -222,6 +227,8 @@ export default function StudyTimer({
     };
     if (minutes >= 1) onFinish(session);
     onStopped?.();
+    setCover(false);
+    setAwayTip(false);
     setResult(session);
     setPhase('done');
   }
@@ -244,8 +251,27 @@ export default function StudyTimer({
     const last = mySpots[mySpots.length - 1];
     if (last && Date.now() - parseInt(last.id.slice(3), 36) < 3000) setPlaceId(last.id);
   }, [mySpots.length]);
+  // 장소 목록이 늦게 불러와지거나 고른 장소가 사라지면, 화면에 보이는 첫 장소로 맞춤
+  useEffect(() => {
+    if (phase !== 'idle' || allSpots.some((p) => p.id === placeId)) return;
+    const first = mySpots[0] || places.find((p) => favs.includes(p.id)) || places[0];
+    if (first) setPlaceId(first.id);
+  }, [allSpots.length, placeId, phase]);
 
   const place = allSpots.find((p) => p.id === placeId);
+  // 원탭 시작: 내 공간이 만들어지고 선택되면 바로 시작
+  useEffect(() => {
+    if (pendingStart.current && place && isMySpot(placeId) && phase === 'idle') {
+      pendingStart.current = false;
+      start();
+    }
+  }, [placeId, place, phase]);
+  function quickStart(kind, name) {
+    pendingStart.current = true;
+    const exist = mySpots.find((s) => s.kind === kind);
+    if (exist) setPlaceId(exist.id);
+    else onAddMySpot({ name, kind });
+  }
   const favPlaces = places.filter((p) => favs.includes(p.id));
   const otherPlaces = places.filter((p) => !favs.includes(p.id));
   const liveDb = sampling ? live : samples.at(-1)?.db;
@@ -276,6 +302,16 @@ export default function StudyTimer({
             </div>
           </div>
           <label className="small muted" htmlFor="placeSel">어디서 공부해요?</label>
+          {allSpots.length === 0 && (
+            <div className="quick-start">
+              <button className="btn primary big" onClick={() => quickStart('home', '우리집')}>🏠 집에서 바로 시작</button>
+              <div className="row">
+                <button className="btn" onClick={() => quickStart('school', '학교')}>🏫 학교에서</button>
+                <button className="btn" onClick={() => quickStart('academy', '학원·독서실')}>📝 학원·독서실</button>
+              </div>
+              <button className="link-btn" onClick={onGoMap}>☕ 카페·도서관·스터디카페라면 지도에서 골라요</button>
+            </div>
+          )}
           {allSpots.length > 0 ? (
             <select id="placeSel" value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
               {mySpots.length > 0 && (
@@ -294,13 +330,11 @@ export default function StudyTimer({
                 </optgroup>
               )}
             </select>
-          ) : (
-            <p className="muted small" style={{ margin: 0 }}>아직 장소가 없어요. 지도에서 장소를 고르거나 내 공간을 추가해요.</p>
-          )}
-          <div className="row">
+          ) : null}
+          {allSpots.length > 0 && <div className="row">
             <button className="btn" onClick={() => setAdding((v) => !v)}>{adding ? '취소' : '＋ 집·학교 추가'}</button>
             <button className="btn" onClick={onGoMap}>🗺️ 지도에서 고르기</button>
-          </div>
+          </div>}
           {adding && (
             <form className="sound-pick" onSubmit={saveSpot}>
               <b>내 공간 추가</b>
@@ -329,7 +363,7 @@ export default function StudyTimer({
             ))}
           </div>
           {error && <p className="error">{error}</p>}
-          <button className="btn primary big" onClick={start} disabled={starting || !place}>{starting ? '📍 위치 확인 중…' : '▶ 공부 시작'}</button>
+          {allSpots.length > 0 && <button className="btn primary big" onClick={start} disabled={starting || !place}>{starting ? '📍 위치 확인 중…' : '▶ 공부 시작'}</button>}
           <p className="muted tiny">5분마다 10초씩 소음을 숫자로만 기록해요(녹음 저장 안 함). 휴식 시간과 앱을 나간 시간은 공부 시간에서 빠져요. 화면이 켜져 있어야 측정돼요.</p>
         </>
       )}
@@ -365,7 +399,21 @@ export default function StudyTimer({
               return <div key={i} title={lv.label} style={{ background: lv.color, height: `${Math.min(100, Math.max(15, (s.db - 20) * 1.4))}%` }} />;
             })}
           </div>
+          {awayTip && (
+            <div className="away-tip">
+              화면을 잠그거나 다른 앱에 다녀온 시간은 공부 시간에서 빠져요. 폰을 엎어두고 공부할 땐 <b>🌙 화면 가리기</b>를 켜두세요.
+              <button className="icon" aria-label="안내 닫기" onClick={() => setAwayTip(false)}>✕</button>
+            </div>
+          )}
+          <button className="btn big cover-btn" onClick={() => { setCover(true); setAwayTip(false); }}>🌙 화면 가리기 (폰 엎어두기)</button>
           <button className="btn big danger" onClick={stop}>■ 공부 끝</button>
+          {cover && (
+            <div className="cover" role="dialog" aria-label="화면 가리기" onDoubleClick={() => setCover(false)}>
+              <div className="cover-clock">{fmtDuration(pureMs)}</div>
+              <div className="cover-hint">화면은 켜둔 채 까맣게 가렸어요 · 폰을 엎어둬도 계속 기록돼요</div>
+              <button className="cover-back" onClick={() => setCover(false)}>돌아가기</button>
+            </div>
+          )}
         </>
       )}
 

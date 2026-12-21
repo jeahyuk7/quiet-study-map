@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { levelOf } from '@/lib/noise';
+import { focusBand } from '@/lib/noise';
 import { loadKakao, searchNearby, setLastCenter } from '@/lib/kakao';
 import { cellBounds } from '@/lib/social';
 
@@ -13,7 +13,7 @@ const KIND_ICON = { study: '📚', library: '🏛️', cafe: '☕', hobby: '🎲
 // 테두리 = 장소 종류, 안쪽 = 소음 단계(기록 없으면 흰색)
 export const KIND_COLOR = { study: '#5f3dc4', library: '#1971c2', cafe: '#9c6644', hobby: '#0c8599', etc: '#495057' };
 
-function pin({ color, size, selected, hollow, icon, label, name, ring }) {
+function pin({ color, size, selected, hollow, icon, label, name, ring, num }) {
   const wrap = document.createElement('div');
   wrap.className = 'pin';
   wrap.title = label;
@@ -21,7 +21,8 @@ function pin({ color, size, selected, hollow, icon, label, name, ring }) {
   const el = document.createElement('div');
   el.style.cssText =
     `width:${size}px;height:${size}px;border-radius:50%;display:flex;align-items:center;justify-content:center;` +
-    `font-size:${Math.round(size * 0.5)}px;line-height:1;box-shadow:0 2px 6px rgba(0,0,0,.35);` +
+    `font-size:${Math.round(size * (num ? 0.42 : 0.5))}px;line-height:1;box-shadow:0 2px 6px rgba(0,0,0,.35);` +
+    (num ? 'color:#fff;font-weight:800;text-shadow:0 1px 2px rgba(0,0,0,.35);' : '') +
     `background:${hollow ? '#fff' : color};border:${selected ? 4 : 3}px solid ${ring || '#495057'};` +
     (selected ? 'outline:2px solid #111;outline-offset:1px;' : '');
   el.textContent = icon || '';
@@ -37,7 +38,7 @@ function pin({ color, size, selected, hollow, icon, label, name, ring }) {
 }
 
 export default function KakaoMap({
-  places, summaries, selectedKey, onSelect, addMode, onPick, onCandidate, onCandidates,
+  places, summaries, scores = {}, selectedKey, onSelect, addMode, onPick, onCandidate, onCandidates,
   kinds, myPos, focus, onZoomHint, moodIds, favIds, onView, cells, myId,
 }) {
   const el = useRef(null);
@@ -127,16 +128,18 @@ export default function KakaoMap({
     overlays.current = places
       .filter((p) => kinds[p.kind] !== false && (!kinds.onlyMood || moodIds?.has(p.id)))
       .map((p) => {
-        const lv = levelOf(summaries[p.id]?.overall);
+        const sc = scores[p.id];
+        const lv = focusBand(sc);
         const selected = selectedKey === `p:${p.id}`;
         const content = pin({
           color: lv ? lv.color : '#868e96',
           size: selected ? 38 : 32,
           selected,
-          icon: KIND_ICON[p.kind],
+          icon: sc != null ? String(sc) : KIND_ICON[p.kind],
+          num: sc != null,
           name: (favIds?.includes(p.id) ? '⭐ ' : '') + p.name,
           ring: KIND_COLOR[p.kind],
-          label: `${p.name} · ${lv ? lv.label : '측정 전'}`,
+          label: `${p.name} · ${lv ? `집중 점수 ${sc}점 ${lv.label}` : '측정 전'}`,
         });
         content.addEventListener('click', (e) => { e.stopPropagation(); cb.current.onSelect(p); });
         const o = new kakao.maps.CustomOverlay({

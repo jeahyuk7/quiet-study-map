@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { FACTS, REVIEW_TAGS, SLOTS, SOUNDS, VOTES, levelOf, slotOf } from '@/lib/noise';
+import { FACTS, REVIEW_TAGS, SLOTS, SOUNDS, VOTES, levelOf, slotOf, focusScore, focusBand, isRough } from '@/lib/noise';
 import { kakaoDirectionsUrl, kakaoPlaceUrl } from '@/lib/kakao';
 
 const KIND_LABEL = { study: '스터디카페', library: '도서관', cafe: '카페', hobby: '취미' };
@@ -24,14 +24,14 @@ function timeAgo(iso) {
 export default function PlaceSheet({
   place, phone, summary, facts, reviews, locks, distance,
   onVote, onFact, onReview, onMeasure, onStudy, onClose,
-  visited, fav, onFav, checking, pioneer,
+  visited, fav, onFav, checking, pioneer, score, rank,
 }) {
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState('');
   const [tags, setTags] = useState([]);
   const [saving, setSaving] = useState(false);
   const nowSlot = slotOf(new Date());
-  const overall = levelOf(summary?.overall);
+  const band = focusBand(score);
   const recentLv = levelOf(summary?.recent?.db);
   const kakaoUrl = place.place_url || kakaoPlaceUrl(place.kakao_id);
 
@@ -78,7 +78,20 @@ export default function PlaceSheet({
 
       {/* 소음 */}
       <section>
-        <h3>소음</h3>
+        <h3>집중 점수 <span className="muted tiny">{SLOTS[nowSlot]} 기준</span></h3>
+        {band ? (
+          <div className="score-box" style={{ borderColor: band.color }}>
+            <div className="score-num" style={{ color: band.color }}>{score}<span>점</span></div>
+            <div>
+              <b style={{ color: band.color }}>{band.label}</b>
+              {isRough(summary) && <div className="rough">기록 {summary?.count || 0}개뿐이라 아직 대략적이에요 · 한 번 재주면 정확해져요</div>}
+              {rank && <div className="small">근처 공부 장소 {rank.total}곳 중 <b>{rank.rank}위</b>{rank.top <= 30 ? ` · 상위 ${rank.top}%` : ''}</div>}
+              <div className="muted tiny">소음 크기 + 대화·음악·튀는 소리 + 다녀온 사람들 투표로 매긴 점수</div>
+            </div>
+          </div>
+        ) : (
+          <div className="tags"><span className="tag">아직 아무도 안 쟀어요 · 첫 기록을 남겨주세요</span></div>
+        )}
         {summary?.recent && (
           <div className="recent" style={{ borderColor: recentLv.color }}>
             <span className="slot-dot" style={{ background: recentLv.color }} />
@@ -86,11 +99,7 @@ export default function PlaceSheet({
           </div>
         )}
         <div className="tags">
-          {overall ? (
-            <span className="tag" style={{ background: overall.color, color: '#fff' }}>평소 {overall.label}</span>
-          ) : (
-            <span className="tag">아직 아무도 안 쟀어요 · 첫 기록을 남겨주세요</span>
-          )}
+          {summary?.overall != null && <span className="tag" title="폰마다 마이크가 달라 대략적인 값이에요">참고 약 {Math.round(summary.overall)}dB</span>}
           <Steady s={summary?.steady} />
           <Steady s={summary?.spikes} />
           {summary?.count ? <span className="tag">측정 {summary.count}회</span> : null}
@@ -107,12 +116,13 @@ export default function PlaceSheet({
         <div className="slots">
           {Object.entries(SLOTS).map(([key, label]) => {
             const s = summary?.bySlot[key];
-            const lv = levelOf(s?.median);
+            const sc = s?.median != null ? focusScore(summary, key, s.median) : null;
+            const lv = focusBand(sc);
             return (
               <div key={key} className={`slot ${key === nowSlot ? 'now' : ''}`}>
                 <div className="small">{label}{key === nowSlot ? ' · 지금' : ''}</div>
                 <div className="slot-dot" style={{ background: lv ? lv.color : '#dee2e6' }} />
-                <div className="small">{lv ? lv.label : '정보 없음'}</div>
+                <div className="small">{lv ? <><b>{sc}점</b> {lv.label.replace('집중 ', '')}</> : '정보 없음'}</div>
                 <Steady s={s?.steady} />
               </div>
             );

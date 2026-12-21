@@ -261,3 +261,26 @@ a.chip { text-decoration: none; color: inherit; display: inline-flex; align-item
 .item.on { border: 2px solid #2f9e44; background: #ebfbee; }
 .item.locked { opacity: .55; cursor: default; filter: grayscale(.6); }
 .levelup-items { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.score-box { display: flex; align-items: center; gap: 14px; border: 2px solid; border-radius: 16px; padding: 10px 14px; margin-bottom: 10px; }
+.score-num { font-size: 44px; font-weight: 900; line-height: 1; white-space: nowrap; flex: none; }
+.score-num span { font-size: 16px; font-weight: 700; margin-left: 2px; }
+.list-score { white-space: nowrap; }
+.inapp { position: fixed; left: 8px; right: 8px; top: 8px; z-index: 1200; background: #fff9db; border: 2px solid #fab005; border-radius: 14px; padding: 10px 12px; display: flex; gap: 8px; align-items: center; box-shadow: 0 4px 16px rgba(0,0,0,.15); flex-wrap: wrap; }
+.inapp .small { line-height: 1.4; margin-top: 2px; }
+.inapp-btns { display: flex; gap: 6px; align-items: center; }
+.inapp-btns .btn { min-height: 40px; padding: 8px 12px; font-size: 14px; }
+.quick-start { display: flex; flex-direction: column; gap: 8px; } .quick-start .btn.big { margin-top: 0; }
+.rough { font-size: 12px; color: #8a6100; background: #fff9db; border-radius: 8px; padding: 3px 8px; margin: 4px 0 2px; display: inline-block; }
+.event-banner { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; border: 2px solid #fab005; background: linear-gradient(90deg, #fff9db, #fff4e6); border-radius: 14px; padding: 10px 14px; cursor: pointer; text-align: left; font-size: 14px; margin-bottom: 4px; }
+.event-banner span { font-size: 13px; color: #8a6100; }
+.event-banner.live { border-color: #e8590c; }
+.contest { border: 2px solid #fab005; background: #fffdf3; }
+.rules { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: #6c757d; }
+.kind-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -14px; padding-right: 14px; } .kind-chips::-webkit-scrollbar { display: none; } .kind-chips .chip { flex: none; }
+.cover-btn { background: #212529; color: #fff; border-color: #212529; margin-top: 4px; }
+.cover { position: fixed; inset: 0; z-index: 2000; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.cover-clock { color: #2b2b2b; font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cover-hint { color: #3a3a3a; font-size: 13px; text-align: center; padding: 0 30px; }
+.cover-back { position: absolute; bottom: 40px; background: none; border: 1px solid #2a2a2a; color: #555; border-radius: 999px; padding: 12px 22px; font-size: 14px; min-height: 44px; }
+.away-tip { position: relative; background: #fff4e6; border: 1px solid #ffc078; border-radius: 12px; padding: 10px 40px 10px 12px; font-size: 13px; line-height: 1.45; }
+.away-tip .icon { position: absolute; right: 2px; top: 2px; }

@@ -3,7 +3,7 @@
 // 개척: 우리 동네 공부 장소를 처음 재서 이름 남기기 + 개척왕 랭킹 + 땅따먹기
 import { OPEN_BADGE_LIMIT } from '@/lib/social';
 
-export default function Pioneer({ me, ranking, region, myCells, onShowTerritory, onOpenPlace, onGoMap }) {
+export default function Pioneer({ me, ranking, region, myCells, onShowTerritory, onOpenPlace, onGoMap, event }) {
   const mine = ranking?.find((r) => r.user_id === me?.id);
   const top = ranking?.slice(0, 10) || [];
   const badgeLeft = Math.max(0, OPEN_BADGE_LIMIT - (ranking?.length || 0));
@@ -13,6 +13,34 @@ export default function Pioneer({ me, ranking, region, myCells, onShowTerritory,
     <div className="page">
       <h2>🚩 개척</h2>
       <p className="muted small" style={{ marginTop: -6 }}>아직 아무도 안 잰 공부 장소에 가서 처음 소음을 재면, 그곳에 내 이름이 개척자로 남아요.</p>
+
+      {event && (
+        <div className="card contest">
+          <div className="sec-head"><b>🏆 {event.title}</b><span className="small">{event.phase === 'soon' ? `D-${event.dday}` : event.phase === 'live' ? `마감 D-${event.dday}` : '종료'}</span></div>
+          <div className="small"><b>{event.prize}</b></div>
+          <div className="muted tiny" style={{ margin: '2px 0 8px' }}>
+            {new Date(event.start).getMonth() + 1}/{new Date(event.start).getDate()} ~ {new Date(event.end).getMonth() + 1}/{new Date(event.end).getDate()} · 구월동 일대
+          </div>
+          {event.ranking === null || event.ranking === undefined ? <p className="muted small">불러오는 중…</p> : event.ranking.length === 0 ? (
+            <p className="muted small" style={{ margin: 0 }}>아직 땅 주인이 없어요. 구월동 공부 장소에서 공부하면 바로 1등!</p>
+          ) : (
+            <div className="member-list">
+              {event.ranking.slice(0, 5).map((r, i) => (
+                <div key={r.user_id} className={`member ${r.user_id === event.me ? 'me' : ''}`}>
+                  <span className="rank">{i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span>
+                  <span className="avatar" style={{ background: r.color }}>{r.nickname.slice(0, 1)}</span>
+                  <div className="grow"><b>{r.nickname}{r.user_id === event.me ? ' (나)' : ''}</b></div>
+                  <b>{r.cells}칸</b>
+                </div>
+              ))}
+            </div>
+          )}
+          {event.ranking?.length > 5 && event.ranking.findIndex((r) => r.user_id === event.me) >= 5 && (
+            <p className="small center">나는 {event.ranking.findIndex((r) => r.user_id === event.me) + 1}위 · {event.ranking.find((r) => r.user_id === event.me).cells}칸</p>
+          )}
+          <ul className="rules">{event.rules.map((t) => <li key={t}>{t}</li>)}{event.contact && <li>당첨자는 {event.contact}로 DM 주세요.</li>}</ul>
+        </div>
+      )}
 
       <div className="card pioneer-region">
         {region ? (

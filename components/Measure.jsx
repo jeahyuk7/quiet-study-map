@@ -1,5 +1,6 @@
 'use client';
 
+import { micErrorText } from '@/lib/inapp';
 import { useEffect, useRef, useState } from 'react';
 import { SOUNDS, levelOf } from '@/lib/noise';
 import { openMic, sampleFor } from '@/lib/mic';
@@ -30,7 +31,7 @@ export default function Measure({ place, onDone, onClose }) {
     try {
       ctl.current = { stop: false, mic: await openMic() };
     } catch {
-      setError('마이크 권한이 필요해요. 브라우저 설정에서 마이크를 허용해 주세요.');
+      setError(micErrorText('마이크 권한이 필요해요. 브라우저 설정에서 마이크를 허용해 주세요.'));
       return;
     }
     setPhase('measuring');
