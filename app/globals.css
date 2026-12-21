@@ -162,3 +162,18 @@ a.chip { text-decoration: none; color: inherit; display: inline-flex; align-item
 .ob-scale { grid-column: 1 / -1; flex-direction: row !important; justify-content: center; }
 .ob-scale span { width: 44px; height: 14px; border-radius: 4px; }
 .ob-legend .muted { grid-column: 1 / -1; }
+
+/* 집중 기능 */
+.mode-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mode { border: 2px solid #dee2e6; background: #fff; border-radius: 12px; padding: 10px 6px; display: flex; flex-direction: column; gap: 2px; cursor: pointer; min-height: 56px; }
+.mode b { font-size: 14px; } .mode span { font-size: 12px; color: #868e96; }
+.mode.on { border-color: #2f9e44; background: #EAF6EC; }
+.pomo-badge { align-self: center; background: #2f9e44; color: #fff; font-weight: 700; border-radius: 999px; padding: 4px 14px; font-size: 14px; }
+.pomo-badge.rest { background: #f08c00; }
+.goal-card { background: #fff; border: 2px solid #EADFCB; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.goal-card select { width: auto; font-size: 15px; padding: 6px 8px; border: 1px solid #dee2e6; border-radius: 8px; background: #fff; }
+.goal-bar { height: 12px; background: #f1f3f5; border-radius: 999px; overflow: hidden; }
+.goal-bar > div { height: 100%; background: #2f9e44; border-radius: 999px; transition: width .3s; }
+.insight { background: #FBF6EC; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.insight.empty { color: #5B5148; font-size: 14px; line-height: 1.6; }
+.ins-row { display: flex; align-items: center; gap: 10px; font-size: 15px; }

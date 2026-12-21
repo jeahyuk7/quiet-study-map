@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState } from 'react';
 import {
   fetchAll, addPlace, addMeasurement, addVote, addFact, addReview, isDemo,
-  cooldownLeft, markCooldown, loadSessions, saveSession,
+  cooldownLeft, markCooldown, loadSessions, saveSession, updateSession,
 } from '@/lib/store';
 import { summarize, summarizeFacts, slotOf, levelOf, currentDb, distanceM, SLOTS, FACTS, MOOD_TAG } from '@/lib/noise';
 import { HAS_KAKAO } from '@/lib/kakao';
@@ -336,10 +336,11 @@ export default function Home() {
               if (after.stage > before) setLevelUp(after);
             }}
             totalMinutes={totalMinutes}
+            onRate={(id, focus) => setSessions(updateSession(id, { focus }))}
             onGoMap={() => setView('map')}
           />
         )}
-        {view === 'me' && <MyRecords sessions={sessions} onGoTimer={() => setView('timer')} onShowGuide={() => setShowGuide(true)} />}
+        {view === 'me' && <MyRecords sessions={sessions} onGoTimer={() => setView('timer')} onShowGuide={() => setShowGuide(true)} soundOfPlace={(id) => summaries[id]?.sound?.key ?? null} />}
       </div>
 
       <nav className="tabs">
