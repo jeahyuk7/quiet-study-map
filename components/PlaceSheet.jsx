@@ -24,6 +24,7 @@ function timeAgo(iso) {
 export default function PlaceSheet({
   place, phone, summary, facts, reviews, locks, distance,
   onVote, onFact, onReview, onMeasure, onStudy, onClose,
+  visited, fav, onFav, checking,
 }) {
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState('');
@@ -56,10 +57,14 @@ export default function PlaceSheet({
           <h2>{place.name}</h2>
           {place.address && <div className="muted small">{place.address}</div>}
         </div>
-        <button className="icon" onClick={onClose} aria-label="닫기">✕</button>
+        <div className="head-btns">
+          <button className={`icon star ${fav ? 'on' : ''}`} onClick={onFav} aria-label={fav ? '즐겨찾기 해제' : '즐겨찾기'} aria-pressed={fav}>{fav ? '★' : '☆'}</button>
+          <button className="icon" onClick={onClose} aria-label="닫기">✕</button>
+        </div>
       </div>
 
       <div className="links">
+        {visited && <span className="chip visited">📍 방문 인증됨</span>}
         {phone && <a className="chip" href={`tel:${phone}`}>📞 {phone}</a>}
         {kakaoUrl && <a className="chip" href={kakaoUrl} target="_blank" rel="noreferrer">카카오맵 리뷰·사진</a>}
         <a className="chip" href={kakaoDirectionsUrl(place.name, place.lat, place.lng)} target="_blank" rel="noreferrer">길찾기</a>
@@ -169,6 +174,7 @@ export default function PlaceSheet({
           </form>
         )}
         {!reviews.length && !writing && <p className="muted small">아직 리뷰가 없어요. 첫 리뷰를 남겨주세요.</p>}
+        {!visited && <p className="muted tiny">투표·편의 정보·리뷰는 이 장소에 직접 와 있거나 24시간 안에 다녀온 경우에만 남길 수 있어요.</p>}
         {reviews.slice(0, 20).map((r) => (
           <div key={r.id} className="review">
             {r.tags?.length > 0 && <div className="chips">{r.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>}
@@ -179,7 +185,7 @@ export default function PlaceSheet({
       </section>
 
       <div className="sheet-actions">
-        <button className="btn" onClick={onMeasure}>🎙️ 10초 재기</button>
+        <button className="btn" onClick={onMeasure} disabled={checking}>{checking ? '📍 위치 확인 중…' : '🎙️ 10초 재기'}</button>
         <button className="btn primary" onClick={onStudy}>⏱️ 여기서 공부 시작</button>
       </div>
     </div>

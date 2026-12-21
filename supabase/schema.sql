@@ -19,6 +19,7 @@ create table if not exists measurements (
   source text not null default 'quick' check (source in ('quick', 'timer')),
   spikes smallint check (spikes between 0 and 100),             -- 10초 중 갑자기 튄 소리 횟수
   sound text check (sound in ('music', 'talk', 'machine', 'quiet', 'transient')), -- 이용자가 고른 주된 소리
+  dist_m smallint check (dist_m between 0 and 30000),          -- 측정할 때 장소와의 거리(m)
   measured_at timestamptz not null default now()
 );
 create index if not exists measurements_place_idx on measurements(place_id, measured_at desc);

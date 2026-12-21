@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { fmtDuration, fmtMinutes, levelOf, median } from '@/lib/noise';
 import { keepScreenOn, openMic, sampleFor, wait } from '@/lib/mic';
 import Sogoni, { stageInfo } from '@/components/Sogoni';
+import { checkNear, markVisit, nearMessage, MEASURE_RADIUS } from '@/lib/geo';
+import { MY_KINDS, isMySpot } from '@/lib/store';
+
+const LEAVE_RADIUS = 300; // 공부 중 이보다 멀어지면 소음을 지도에 안 올림
 
 const SAMPLE_MS = 10_000; // 한 번 잴 때 10초
 const EVERY_MS = 5 * 60_000; // 5분마다
@@ -44,8 +48,19 @@ const FOCUS = [
   { v: 3, label: '🔥 집중 잘 됐어요' },
 ];
 
-export default function StudyTimer({ places, initialPlaceId, onSample, onFinish, onRate, onGoMap, totalMinutes = 0 }) {
-  const [placeId, setPlaceId] = useState(initialPlaceId || places[0]?.id || '');
+export default function StudyTimer({
+  places, favs = [], mySpots = [], onAddMySpot, onRemoveMySpot,
+  initialPlaceId, onSample, onFinish, onRate, onGoMap, totalMinutes = 0,
+}) {
+  const allSpots = [...mySpots, ...places];
+  const [placeId, setPlaceId] = useState(initialPlaceId || favs.find((f) => places.some((p) => p.id === f)) || mySpots[0]?.id || places[0]?.id || '');
+  const [adding, setAdding] = useState(false);
+  const [spotName, setSpotName] = useState('');
+  const [spotKind, setSpotKind] = useState('home');
+  const [starting, setStarting] = useState(false);
+  const [leftArea, setLeftArea] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  useEffect(() => setConfirmRemove(false), [placeId]);
   const [mode, setMode] = useState('free');
   const [phase, setPhase] = useState('idle'); // idle | running | done
   const [startAt, setStartAt] = useState(null);
@@ -118,6 +133,17 @@ export default function StudyTimer({ places, initialPlaceId, onSample, onFinish,
 
   async function start() {
     setError('');
+    const target = allSpots.find((p) => p.id === placeId);
+    if (!target) return setError('공부할 장소를 골라주세요.');
+    const mine = isMySpot(placeId);
+    // 공개 장소는 근처에 있어야 시작 (내 공간은 지도에 안 올라가니 확인 안 함)
+    if (!mine) {
+      setStarting(true);
+      const res = await checkNear(target, MEASURE_RADIUS);
+      setStarting(false);
+      if (!res.ok) return setError(`${nearMessage(res, MEASURE_RADIUS)} 집이나 학교라면 "내 공간"을 추가해서 공부해요.`);
+      markVisit(target);
+    }
     let mic;
     try {
       mic = await openMic();
@@ -126,7 +152,8 @@ export default function StudyTimer({ places, initialPlaceId, onSample, onFinish,
       return;
     }
     const t0 = Date.now();
-    ctl.current = { stop: false, mic, samples: [], placeId, t0, mode, away: { count: 0, ms: 0 } };
+    ctl.current = { stop: false, mic, samples: [], placeId, t0, mode, away: { count: 0, ms: 0 }, mine, target };
+    setLeftArea(false);
     ctl.current.release = await keepScreenOn();
     ctl.current.tick = setInterval(() => setNow(Date.now()), 1000);
     lastRest.current = null;
@@ -149,7 +176,12 @@ export default function StudyTimer({ places, initialPlaceId, onSample, onFinish,
       const s = { db: res.db, spikes: res.spikes, at: Date.now() };
       c.samples.push(s);
       setSamples([...c.samples]);
-      onSample(c.placeId, res.db, res.spikes);
+      // 공개 장소 + 아직 그 근처일 때만 모두의 지도에 보탬
+      if (!c.mine) {
+        const near = await checkNear(c.target, LEAVE_RADIUS);
+        if (near.ok) { onSample(c.placeId, res.db, res.spikes, near.dist); setLeftArea(false); }
+        else setLeftArea(true);
+      }
       setNextAt(Date.now() + EVERY_MS - SAMPLE_MS);
       await wait(EVERY_MS - SAMPLE_MS, c);
     }
@@ -164,7 +196,7 @@ export default function StudyTimer({ places, initialPlaceId, onSample, onFinish,
     const awayMs = c.away?.ms || 0;
     // 순수 집중 시간 = 전체 − 휴식 − 자리 비움
     const minutes = Math.max(0, elapsed - restMs - awayMs) / 60000;
-    const place = places.find((p) => p.id === c.placeId);
+    const place = allSpots.find((p) => p.id === c.placeId);
     const spikes = c.samples.filter((s) => s.spikes != null).map((s) => s.spikes);
     const session = {
       id: `${c.t0}`,
@@ -192,17 +224,23 @@ export default function StudyTimer({ places, initialPlaceId, onSample, onFinish,
     if (result && result.minutes >= 1) onRate(result.id, v);
   }
 
-  if (!places.length) {
-    return (
-      <div className="page">
-        <h2>공부 타이머</h2>
-        <p className="muted">먼저 지도에서 공부할 장소를 추가해 주세요.</p>
-        <button className="btn primary" onClick={onGoMap}>지도로 가기</button>
-      </div>
-    );
+  function saveSpot(e) {
+    e.preventDefault();
+    if (!spotName.trim()) return;
+    onAddMySpot({ name: spotName.trim(), kind: spotKind });
+    setSpotName('');
+    setAdding(false);
   }
+  // 방금 추가한 내 공간 자동 선택
+  useEffect(() => {
+    if (!placeId && allSpots[0]) setPlaceId(allSpots[0].id);
+    const last = mySpots[mySpots.length - 1];
+    if (last && Date.now() - parseInt(last.id.slice(3), 36) < 3000) setPlaceId(last.id);
+  }, [mySpots.length]);
 
-  const place = places.find((p) => p.id === placeId);
+  const place = allSpots.find((p) => p.id === placeId);
+  const favPlaces = places.filter((p) => favs.includes(p.id));
+  const otherPlaces = places.filter((p) => !favs.includes(p.id));
   const liveDb = sampling ? live : samples.at(-1)?.db;
   const liveLv = levelOf(liveDb);
   const elapsed = phase === 'running' && startAt ? now - startAt : 0;
@@ -230,9 +268,50 @@ export default function StudyTimer({ places, initialPlaceId, onSample, onFinish,
             </div>
           </div>
           <label className="small muted" htmlFor="placeSel">어디서 공부해요?</label>
-          <select id="placeSel" value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
-            {places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          {allSpots.length > 0 ? (
+            <select id="placeSel" value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
+              {mySpots.length > 0 && (
+                <optgroup label="내 공간 (지도에 안 올라가요)">
+                  {mySpots.map((p) => <option key={p.id} value={p.id}>{MY_KINDS[p.kind]?.split(' ')[0]} {p.name}</option>)}
+                </optgroup>
+              )}
+              {favPlaces.length > 0 && (
+                <optgroup label="⭐ 즐겨찾기">
+                  {favPlaces.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </optgroup>
+              )}
+              {otherPlaces.length > 0 && (
+                <optgroup label="지도 장소">
+                  {otherPlaces.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </optgroup>
+              )}
+            </select>
+          ) : (
+            <p className="muted small" style={{ margin: 0 }}>아직 장소가 없어요. 지도에서 장소를 고르거나 내 공간을 추가해요.</p>
+          )}
+          <div className="row">
+            <button className="btn" onClick={() => setAdding((v) => !v)}>{adding ? '취소' : '＋ 집·학교 추가'}</button>
+            <button className="btn" onClick={onGoMap}>🗺️ 지도에서 고르기</button>
+          </div>
+          {adding && (
+            <form className="sound-pick" onSubmit={saveSpot}>
+              <b>내 공간 추가</b>
+              <div className="chips">
+                {Object.entries(MY_KINDS).map(([k, label]) => (
+                  <button type="button" key={k} className={`chip ${spotKind === k ? 'on' : ''}`} onClick={() => { setSpotKind(k); if (!spotName || Object.values(MY_KINDS).some((l) => l.endsWith(spotName))) setSpotName(label.split(' ').slice(1).join(' ')); }}>{label}</button>
+                ))}
+              </div>
+              <input aria-label="내 공간 이름" placeholder="이름 (예: 우리집 책상, ○○고 자습실)" value={spotName} onChange={(e) => setSpotName(e.target.value)} maxLength={30} />
+              <p className="muted tiny">이 폰에만 저장되고 위치는 저장하지 않아요. 여기서 잰 소음은 모두의 지도에 올라가지 않고, 내 기록과 소곤이 성장에만 쓰여요.</p>
+              <button className="btn primary" disabled={!spotName.trim()}>추가</button>
+            </form>
+          )}
+          {isMySpot(placeId) && (
+            <button className="link-btn" onClick={() => {
+              if (!confirmRemove) return setConfirmRemove(true);
+              onRemoveMySpot(placeId); setPlaceId(''); setConfirmRemove(false);
+            }}>{confirmRemove ? '정말 지울까요? 한 번 더 누르면 지워져요 (공부 기록은 남아요)' : '이 내 공간 지우기'}</button>
+          )}
           <div className="small muted">공부 방식</div>
           <div className="mode-pick">
             {Object.entries(MODES).map(([k, m]) => (
@@ -242,7 +321,7 @@ export default function StudyTimer({ places, initialPlaceId, onSample, onFinish,
             ))}
           </div>
           {error && <p className="error">{error}</p>}
-          <button className="btn primary big" onClick={start}>▶ 공부 시작</button>
+          <button className="btn primary big" onClick={start} disabled={starting || !place}>{starting ? '📍 위치 확인 중…' : '▶ 공부 시작'}</button>
           <p className="muted tiny">5분마다 10초씩 소음을 숫자로만 기록해요(녹음 저장 안 함). 휴식 시간과 앱을 나간 시간은 공부 시간에서 빠져요. 화면이 켜져 있어야 측정돼요.</p>
         </>
       )}
@@ -271,6 +350,8 @@ export default function StudyTimer({ places, initialPlaceId, onSample, onFinish,
             {sampling ? '지금 소음 재는 중… (10초)' : nextAt ? `다음 측정까지 ${fmtDuration(Math.max(0, nextAt - now))}` : ''}
             {away.count > 0 && ` · 자리 비움 ${away.count}번`}
           </p>
+          {isMySpot(placeId) && <p className="muted tiny center" style={{ margin: 0 }}>내 공간이라 소음은 내 기록에만 남아요</p>}
+          {leftArea && <p className="error small center" style={{ margin: 0 }}>장소에서 멀어져서 지금 소음은 지도에 안 올리고 있어요</p>}
           <div className="spark">
             {samples.map((s, i) => {
               const lv = levelOf(s.db);

@@ -37,7 +37,7 @@ function pin({ color, size, selected, hollow, icon, label, name, ring }) {
 
 export default function KakaoMap({
   places, summaries, selectedKey, onSelect, addMode, onPick, onCandidate, onCandidates,
-  kinds, myPos, focus, onZoomHint, moodIds,
+  kinds, myPos, focus, onZoomHint, moodIds, favIds,
 }) {
   const el = useRef(null);
   const map = useRef(null);
@@ -126,7 +126,7 @@ export default function KakaoMap({
           size: selected ? 38 : 32,
           selected,
           icon: KIND_ICON[p.kind],
-          name: p.name,
+          name: (favIds?.includes(p.id) ? '⭐ ' : '') + p.name,
           ring: KIND_COLOR[p.kind],
           label: `${p.name} · ${lv ? lv.label : '측정 전'}`,
         });
@@ -138,7 +138,7 @@ export default function KakaoMap({
         o.setMap(map.current);
         return o;
       });
-  }, [ready, places, summaries, selectedKey, kinds, moodIds]);
+  }, [ready, places, summaries, selectedKey, kinds, moodIds, favIds]);
 
   // 아직 기록 없는 근처 장소 (흰 핀) — 저장하지 않고 화면에만
   useEffect(() => {

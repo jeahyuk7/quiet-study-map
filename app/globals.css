@@ -177,3 +177,11 @@ a.chip { text-decoration: none; color: inherit; display: inline-flex; align-item
 .insight { background: #FBF6EC; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .insight.empty { color: #5B5148; font-size: 14px; line-height: 1.6; }
 .ins-row { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+
+/* 즐겨찾기·내 공간·방문 인증 */
+.head-btns { display: flex; }
+.icon.star { font-size: 24px; color: #adb5bd; }
+.icon.star.on { color: #f59f00; }
+.chip.visited { background: #EAF6EC; border-color: #b2dfbb; color: #1f7a35; font-weight: 600; }
+.link-btn { background: none; border: none; color: #868e96; text-decoration: underline; font-size: 13px; cursor: pointer; padding: 8px 0; align-self: flex-start; min-height: 36px; }
+.sound-pick input { font-size: 16px; padding: 10px; border: 1px solid #dee2e6; border-radius: 10px; }

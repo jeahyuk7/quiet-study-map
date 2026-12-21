@@ -1,13 +1,15 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchAll, addPlace, addMeasurement, addVote, addFact, addReview, isDemo,
   cooldownLeft, markCooldown, loadSessions, saveSession, updateSession,
+  loadFavs, toggleFav, loadMySpots, addMySpot, removeMySpot,
 } from '@/lib/store';
 import { summarize, summarizeFacts, slotOf, levelOf, currentDb, distanceM, SLOTS, FACTS, MOOD_TAG } from '@/lib/noise';
 import { HAS_KAKAO } from '@/lib/kakao';
+import { checkNear, nearMessage, markVisit, visitedRecently, MEASURE_RADIUS, VISIT_RADIUS } from '@/lib/geo';
 import PlaceSheet from '@/components/PlaceSheet';
 import Measure from '@/components/Measure';
 import AddPlaceForm from '@/components/AddPlaceForm';
@@ -47,6 +49,11 @@ export default function Home() {
   const [toast, setToast] = useState('');
   const [tick, setTick] = useState(0);
   const [showGuide, setShowGuide] = useState(false);
+  const [favs, setFavs] = useState([]);
+  const [mySpots, setMySpots] = useState([]);
+  const [onlyFav, setOnlyFav] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const measureDist = useRef(null);
   const [levelUp, setLevelUp] = useState(null);
 
   const { places } = db;
@@ -55,6 +62,8 @@ export default function Home() {
   useEffect(() => {
     fetchAll().then(setDb).catch(() => setToast('데이터를 불러오지 못했어요.'));
     setSessions(loadSessions());
+    setFavs(loadFavs());
+    setMySpots(loadMySpots());
     try { if (!localStorage.getItem(ONBOARD_KEY)) setShowGuide(true); } catch {}
     // 위치 권한을 이미 줬다면 바로 내 위치 표시
     navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') locate(false); }).catch(() => {});
@@ -103,13 +112,13 @@ export default function Home() {
   // 목록: 기록 있는 곳 + 근처 기록 없는 곳
   const listRows = useMemo(() => {
     const rows = [
-      ...places.filter((p) => kinds[p.kind] !== false && (!kinds.onlyMood || moodIds.has(p.id))).map((p) => ({ key: `p:${p.id}`, place: p, db: currentDb(summaries[p.id], nowSlot), s: summaries[p.id] })),
-      ...(kinds.onlyMood ? [] : candidates).map((c) => ({ key: `k:${c.kakao_id}`, cand: c, place: c, db: null })),
+      ...places.filter((p) => kinds[p.kind] !== false && (!kinds.onlyMood || moodIds.has(p.id)) && (!onlyFav || favs.includes(p.id))).map((p) => ({ key: `p:${p.id}`, place: p, db: currentDb(summaries[p.id], nowSlot), s: summaries[p.id] })),
+      ...(kinds.onlyMood || onlyFav ? [] : candidates).map((c) => ({ key: `k:${c.kakao_id}`, cand: c, place: c, db: null })),
     ].map((r) => ({ ...r, dist: myPos ? distanceM(myPos, r.place) : null }));
     return rows.sort((a, b) =>
       listSort === 'near' && myPos ? a.dist - b.dist : (a.db ?? 999) - (b.db ?? 999) || (a.dist ?? 0) - (b.dist ?? 0)
     );
-  }, [places, candidates, summaries, nowSlot, kinds, listSort, myPos, moodIds]);
+  }, [places, candidates, summaries, nowSlot, kinds, listSort, myPos, moodIds, onlyFav, favs]);
 
   function locate(move = true) {
     if (!navigator.geolocation) return setToast('이 기기에서는 위치를 쓸 수 없어요.');
@@ -160,6 +169,20 @@ export default function Home() {
   }
   const push = (table, row) => setDb((d) => ({ ...d, [table]: [row, ...d[table]] }));
 
+  // 투표·편의 정보·리뷰: 최근 방문 인증이 있거나 지금 근처여야
+  async function requireVisit() {
+    const target = sheetItem;
+    if (!target) return false;
+    if (visitedRecently(target)) return true;
+    setChecking(true);
+    const res = await checkNear(target, VISIT_RADIUS);
+    setChecking(false);
+    if (!res.ok) { setToast(`${nearMessage(res, VISIT_RADIUS)} 다녀온 곳은 24시간 동안 남길 수 있어요.`); return false; }
+    markVisit(target);
+    return true;
+  }
+  const gated = (fn) => async (...args) => { if (await requireVisit()) fn(...args); };
+
   const handleVote = (value) => act(async (p) => {
     push('votes', await addVote({ place_id: p.id, value }));
     markCooldown('vote', p.id); setTick((n) => n + 1);
@@ -176,24 +199,33 @@ export default function Home() {
     setToast('리뷰 고마워요!');
   }, '리뷰를 저장하지 못했어요.');
 
-  function openMeasure() {
+  async function openMeasure() {
     if (sheetPlace) {
       const left = cooldownLeft('measure', sheetPlace.id, CD.measure);
       if (left) return setToast(`이 장소는 ${Math.ceil(left / 60000)}분 뒤에 다시 잴 수 있어요.`);
     }
+    setChecking(true);
+    const res = await checkNear(sheetItem, MEASURE_RADIUS);
+    setChecking(false);
+    if (!res.ok) return setToast(nearMessage(res, MEASURE_RADIUS));
+    markVisit(sheetItem);
+    measureDist.current = res.dist;
+    setTick((n) => n + 1);
     setMeasuring(true);
   }
   const handleMeasured = (value, extra = {}) => act(async (p) => {
-    push('measurements', await addMeasurement({ place_id: p.id, db: value, source: 'quick', spikes: extra.spikes, sound: extra.sound }));
+    push('measurements', await addMeasurement({ place_id: p.id, db: value, source: 'quick', spikes: extra.spikes, sound: extra.sound, dist_m: measureDist.current }));
     markCooldown('measure', p.id);
     setMeasuring(false);
     setToast('기록했어요. 고마워요!');
   }, '측정값을 저장하지 못했어요.');
 
+  const handleFav = () => act(async (p) => { setFavs(toggleFav(p.id)); }, '즐겨찾기를 저장하지 못했어요.');
+
   const handleStudy = () => act(async (p) => { setTimerPlaceId(p.id); setView('timer'); }, '장소를 저장하지 못했어요.');
 
-  async function handleTimerSample(placeId, value, spikes) {
-    try { push('measurements', await addMeasurement({ place_id: placeId, db: value, source: 'timer', spikes })); } catch {}
+  async function handleTimerSample(placeId, value, spikes, dist) {
+    try { push('measurements', await addMeasurement({ place_id: placeId, db: value, source: 'timer', spikes, dist_m: dist })); } catch {}
   }
 
   async function handleChooseSearch(item) {
@@ -253,6 +285,7 @@ export default function Home() {
             focus={focus}
             onZoomHint={setZoomHint}
             moodIds={moodIds}
+            favIds={favs}
           />
 
           {pickMode && <div className="banner">추가할 위치를 지도에서 눌러 주세요</div>}
@@ -283,6 +316,7 @@ export default function Home() {
                 <div className="chips">
                   <button className={`chip ${listSort === 'quiet' ? 'on' : ''}`} onClick={() => setListSort('quiet')}>조용한 순</button>
                   <button className={`chip ${listSort === 'near' ? 'on' : ''}`} onClick={() => { setListSort('near'); if (!myPos) locate(false); }}>가까운 순</button>
+                  <button className={`chip ${onlyFav ? 'on' : ''}`} onClick={() => setOnlyFav((v) => !v)}>⭐ 즐겨찾기</button>
                 </div>
               </div>
               {listRows.length === 0 && <p className="muted">지도를 확대하거나 옮겨서 근처 공부 장소를 찾아보세요.</p>}
@@ -292,7 +326,7 @@ export default function Home() {
                   <button key={key} className="list-item" onClick={() => (cand ? openCandidate(cand) : openPlace(place))}>
                     <span className="slot-dot" style={{ background: lv ? lv.color : '#fff', border: lv ? 'none' : '2px solid #adb5bd' }} />
                     <span className="grow">
-                      <b>{place.name}</b>
+                      <b>{favs.includes(place.id) ? '⭐ ' : ''}{place.name}</b>
                       <span className="muted small"> {KIND_LABEL[place.kind] || ''}{dist != null ? ` · ${dist < 1000 ? `${Math.round(dist)}m` : `${(dist / 1000).toFixed(1)}km`}` : ''}</span>
                       {s?.recent && <div className="tiny" style={{ color: lv?.color }}>{s.recent.minutesAgo}분 전 측정</div>}
                     </span>
@@ -313,9 +347,13 @@ export default function Home() {
               reviews={sheetPlace ? byPlace.r[sheetPlace.id] || [] : []}
               locks={locks}
               distance={myPos ? distanceM(myPos, sheetItem) : null}
-              onVote={handleVote}
-              onFact={handleFact}
-              onReview={handleReview}
+              onVote={gated(handleVote)}
+              onFact={gated(handleFact)}
+              onReview={async (t, g) => { if (await requireVisit()) await handleReview(t, g); }}
+              visited={visitedRecently(sheetItem)}
+              fav={sheetPlace ? favs.includes(sheetPlace.id) : false}
+              onFav={handleFav}
+              checking={checking}
               onMeasure={openMeasure}
               onStudy={handleStudy}
               onClose={() => setSheet(null)}
@@ -326,6 +364,10 @@ export default function Home() {
         {view === 'timer' && (
           <StudyTimer
             places={places}
+            favs={favs}
+            mySpots={mySpots}
+            onAddMySpot={(spot) => setMySpots(addMySpot(spot))}
+            onRemoveMySpot={(id) => setMySpots(removeMySpot(id))}
             initialPlaceId={timerPlaceId}
             onSample={handleTimerSample}
             onFinish={(s) => {
