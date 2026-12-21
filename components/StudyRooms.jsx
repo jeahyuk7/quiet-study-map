@@ -26,7 +26,7 @@ function ProfileEdit({ me, onSave }) {
         <form className="col" onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true); setErr('');
-          try { await onSave({ nickname: nick, color }); setOpen(false); } catch { setErr('저장하지 못했어요.'); }
+          try { await onSave({ nickname: nick, color }); setOpen(false); } catch (er) { setErr(errText(er)); }
           setBusy(false);
         }}>
           <input aria-label="닉네임" value={nick} onChange={(e) => setNick(e.target.value)} maxLength={16} placeholder="닉네임 (16자까지)" />

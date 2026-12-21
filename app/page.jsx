@@ -8,7 +8,7 @@ import {
   loadFavs, toggleFav, loadMySpots, addMySpot, removeMySpot, isMySpot,
 } from '@/lib/store';
 import {
-  loadMyProfile, saveMyProfile, setStudying, heartbeat, logStudy, pioneerRanking, pioneersOf, territory,
+  loadMyProfile, saveMyProfile, knownErr, setStudying, heartbeat, logStudy, pioneerRanking, placePioneers, territory,
 } from '@/lib/social';
 import { summarize, summarizeFacts, slotOf, levelOf, currentDb, distanceM, SLOTS, FACTS, MOOD_TAG, streakOf, fmtMinutes } from '@/lib/noise';
 import { HAS_KAKAO, regionAt, regionStudyPlaces } from '@/lib/kakao';
@@ -123,19 +123,17 @@ export default function Home() {
   const nowSlot = slotOf(new Date());
 
   // ---- 개척 ----
-  const pioneers = useMemo(() => pioneersOf(db.measurements), [db.measurements]);
-  const people = useMemo(() => {
-    const m = Object.fromEntries((ranking || []).map((r) => [r.user_id, r]));
-    if (me) m[me.id] = { ...m[me.id], ...me };
-    return m;
-  }, [ranking, me]);
+  const [pioneers, setPioneers] = useState({});
   const pioneerOf = (placeId) => {
-    const uid = placeId && pioneers[placeId];
-    if (!uid) return null;
-    const who = people[uid];
-    return { nickname: who?.nickname || '개척자', color: who?.color || '#495057', isMe: uid === me?.id };
+    const p = placeId && pioneers[placeId];
+    if (!p) return null;
+    const isMe = p.user_id === me?.id;
+    return { nickname: isMe ? me.nickname : p.nickname, color: isMe ? me.color : p.color, isMe };
   };
-  const refreshRanking = () => pioneerRanking(db.measurements).then(setRanking).catch(() => setRanking((r) => r || []));
+  const refreshRanking = () => {
+    pioneerRanking(db.measurements).then(setRanking).catch(() => setRanking((r) => r || []));
+    placePioneers(db.measurements).then(setPioneers).catch(() => {});
+  };
   useEffect(() => {
     const t = setTimeout(refreshRanking, 800);
     return () => clearTimeout(t);
@@ -256,8 +254,8 @@ export default function Home() {
     try {
       const place = await ensurePlace();
       if (place) await fn(place);
-    } catch {
-      setToast(errMsg);
+    } catch (e) {
+      setToast(knownErr(e) || errMsg);
     }
   }
   const push = (table, row) => setDb((d) => ({ ...d, [table]: [row, ...d[table]] }));
@@ -312,7 +310,8 @@ export default function Home() {
     push('measurements', row);
     markCooldown('measure', p.id);
     setMeasuring(false);
-    const firstHere = wasOpen && extra.sound !== 'transient' && (row.user_id ? row.user_id === me?.id : isDemo);
+    const firstHere = wasOpen && extra.sound !== 'transient' && !!me;
+    if (firstHere) setPioneers((x) => ({ ...x, [p.id]: { user_id: me.id, nickname: me.nickname, color: me.color } }));
     setToast(firstHere ? `🚩 개척 성공! ${p.name}의 개척자가 됐어요` : '기록했어요. 고마워요!');
     if (territoryOn) loadCells();
   }, '측정값을 저장하지 못했어요.');
