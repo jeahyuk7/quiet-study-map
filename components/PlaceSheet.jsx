@@ -1,0 +1,177 @@
+'use client';
+
+import { useState } from 'react';
+import { FACTS, REVIEW_TAGS, SLOTS, VOTES, levelOf, slotOf } from '@/lib/noise';
+import { kakaoDirectionsUrl, kakaoPlaceUrl } from '@/lib/kakao';
+
+const KIND_LABEL = { study: '스터디카페', library: '도서관', cafe: '카페' };
+
+function Steady({ s }) {
+  if (!s) return null;
+  return <span className={`steady ${s.tone}`}>{s.label}</span>;
+}
+
+function timeAgo(iso) {
+  const m = Math.floor((Date.now() - new Date(iso)) / 60000);
+  if (m < 1) return '방금';
+  if (m < 60) return `${m}분 전`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}시간 전`;
+  const d = Math.floor(h / 24);
+  return d < 30 ? `${d}일 전` : new Date(iso).toLocaleDateString('ko-KR');
+}
+
+export default function PlaceSheet({
+  place, phone, summary, facts, reviews, locks, distance,
+  onVote, onFact, onReview, onMeasure, onStudy, onClose,
+}) {
+  const [writing, setWriting] = useState(false);
+  const [text, setText] = useState('');
+  const [tags, setTags] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const nowSlot = slotOf(new Date());
+  const overall = levelOf(summary?.overall);
+  const recentLv = levelOf(summary?.recent?.db);
+  const kakaoUrl = place.place_url || kakaoPlaceUrl(place.kakao_id);
+
+  async function submitReview(e) {
+    e.preventDefault();
+    if (!text.trim() && !tags.length) return;
+    setSaving(true);
+    await onReview(text.trim(), tags);
+    setSaving(false);
+    setWriting(false);
+    setText('');
+    setTags([]);
+  }
+
+  return (
+    <div className="sheet detail">
+      <div className="sheet-head">
+        <div>
+          <div className="muted small">
+            {KIND_LABEL[place.kind] || place.category}
+            {distance != null ? ` · ${distance < 1000 ? `${Math.round(distance)}m` : `${(distance / 1000).toFixed(1)}km`}` : ''}
+          </div>
+          <h2>{place.name}</h2>
+          {place.address && <div className="muted small">{place.address}</div>}
+        </div>
+        <button className="icon" onClick={onClose} aria-label="닫기">✕</button>
+      </div>
+
+      <div className="links">
+        {phone && <a className="chip" href={`tel:${phone}`}>📞 {phone}</a>}
+        {kakaoUrl && <a className="chip" href={kakaoUrl} target="_blank" rel="noreferrer">카카오맵 리뷰·사진</a>}
+        <a className="chip" href={kakaoDirectionsUrl(place.name, place.lat, place.lng)} target="_blank" rel="noreferrer">길찾기</a>
+      </div>
+
+      {/* 소음 */}
+      <section>
+        <h3>소음</h3>
+        {summary?.recent && (
+          <div className="recent" style={{ borderColor: recentLv.color }}>
+            <span className="slot-dot" style={{ background: recentLv.color }} />
+            {timeAgo(new Date(Date.now() - summary.recent.minutesAgo * 60000))} 측정: <b>{recentLv.label}</b>
+          </div>
+        )}
+        <div className="tags">
+          {overall ? (
+            <span className="tag" style={{ background: overall.color, color: '#fff' }}>평소 {overall.label}</span>
+          ) : (
+            <span className="tag">아직 아무도 안 쟀어요 · 첫 기록을 남겨주세요</span>
+          )}
+          <Steady s={summary?.steady} />
+          {summary?.count ? <span className="tag">측정 {summary.count}회</span> : null}
+        </div>
+        <div className="slots">
+          {Object.entries(SLOTS).map(([key, label]) => {
+            const s = summary?.bySlot[key];
+            const lv = levelOf(s?.median);
+            return (
+              <div key={key} className={`slot ${key === nowSlot ? 'now' : ''}`}>
+                <div className="small">{label}{key === nowSlot ? ' · 지금' : ''}</div>
+                <div className="slot-dot" style={{ background: lv ? lv.color : '#dee2e6' }} />
+                <div className="small">{lv ? lv.label : '정보 없음'}</div>
+                <Steady s={s?.steady} />
+              </div>
+            );
+          })}
+        </div>
+        <div className="votes">
+          <div className="small muted">다녀왔다면 3초 투표</div>
+          <div className="row">
+            {Object.entries(VOTES).map(([v, label]) => (
+              <button key={v} className="btn vote" disabled={locks.vote} onClick={() => onVote(Number(v))}>
+                {label}<span className="muted tiny"> {summary?.votes?.[v] || 0}</span>
+              </button>
+            ))}
+          </div>
+          {locks.vote && <div className="muted tiny">투표 고마워요! 이 장소는 3시간 뒤에 다시 투표할 수 있어요.</div>}
+        </div>
+      </section>
+
+      {/* 편의 정보 */}
+      <section>
+        <h3>편의 정보 <span className="muted tiny">이용자 제보</span></h3>
+        <div className="facts">
+          {Object.entries(FACTS).map(([k, label]) => {
+            const f = facts?.[k] || { yes: 0, no: 0, verdict: null };
+            const locked = locks.facts?.[k];
+            return (
+              <div key={k} className="fact">
+                <div className="fact-name">{label}</div>
+                <div className={`fact-verdict ${f.verdict === true ? 'yes' : f.verdict === false ? 'no' : ''}`}>
+                  {f.verdict === true ? '있어요' : f.verdict === false ? '없어요' : f.yes || f.no ? '의견 갈림' : '정보 없음'}
+                </div>
+                <div className="fact-btns">
+                  <button disabled={locked} onClick={() => onFact(k, true)} aria-label={`${label} 있어요`}>⭕ {f.yes}</button>
+                  <button disabled={locked} onClick={() => onFact(k, false)} aria-label={`${label} 없어요`}>❌ {f.no}</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 리뷰 */}
+      <section>
+        <div className="sec-head">
+          <h3>리뷰 <span className="muted tiny">{reviews.length}개</span></h3>
+          {!writing && (
+            <button className="chip" disabled={locks.review} onClick={() => setWriting(true)}>
+              {locks.review ? '오늘 작성 완료' : '✏️ 리뷰 쓰기'}
+            </button>
+          )}
+        </div>
+        {writing && (
+          <form className="review-form" onSubmit={submitReview}>
+            <div className="chips">
+              {REVIEW_TAGS.map((t) => (
+                <button type="button" key={t} className={`chip ${tags.includes(t) ? 'on' : ''}`}
+                  onClick={() => setTags((s) => (s.includes(t) ? s.filter((x) => x !== t) : [...s, t]))}>{t}</button>
+              ))}
+            </div>
+            <textarea maxLength={300} rows={3} placeholder="공부하기 어땠어요? (최대 300자)" value={text} onChange={(e) => setText(e.target.value)} />
+            <div className="row">
+              <button type="button" className="btn" onClick={() => setWriting(false)}>취소</button>
+              <button className="btn primary" disabled={saving || (!text.trim() && !tags.length)}>{saving ? '저장 중…' : '올리기'}</button>
+            </div>
+          </form>
+        )}
+        {!reviews.length && !writing && <p className="muted small">아직 리뷰가 없어요. 첫 리뷰를 남겨주세요.</p>}
+        {reviews.slice(0, 20).map((r) => (
+          <div key={r.id} className="review">
+            {r.tags?.length > 0 && <div className="chips">{r.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>}
+            {r.text && <p>{r.text}</p>}
+            <div className="muted tiny">{timeAgo(r.created_at)}</div>
+          </div>
+        ))}
+      </section>
+
+      <div className="sheet-actions">
+        <button className="btn" onClick={onMeasure}>🎙️ 10초 재기</button>
+        <button className="btn primary" onClick={onStudy}>⏱️ 여기서 공부 시작</button>
+      </div>
+    </div>
+  );
+}

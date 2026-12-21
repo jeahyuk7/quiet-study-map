@@ -1,0 +1,350 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  fetchAll, addPlace, addMeasurement, addVote, addFact, addReview, isDemo,
+  cooldownLeft, markCooldown, loadSessions, saveSession,
+} from '@/lib/store';
+import { summarize, summarizeFacts, slotOf, levelOf, currentDb, distanceM, SLOTS, FACTS } from '@/lib/noise';
+import { HAS_KAKAO } from '@/lib/kakao';
+import PlaceSheet from '@/components/PlaceSheet';
+import Measure from '@/components/Measure';
+import AddPlaceForm from '@/components/AddPlaceForm';
+import StudyTimer from '@/components/StudyTimer';
+import MyRecords from '@/components/MyRecords';
+import InstallButton from '@/components/InstallButton';
+
+// 지도는 브라우저에서만. 카카오 키가 없으면 OpenStreetMap 체험 지도.
+const MapView = dynamic(
+  () => (HAS_KAKAO ? import('@/components/KakaoMap') : import('@/components/NoiseMap')),
+  { ssr: false }
+);
+
+const KIND_LABEL = { study: '스터디카페', library: '도서관', cafe: '카페', etc: '기타' };
+const KIND_CHIPS = [['study', '📚 스터디카페'], ['library', '🏛️ 도서관'], ['cafe', '☕ 카페']];
+const CD = { measure: 10, vote: 180, fact: 1440, review: 1440 }; // 분
+
+export default function Home() {
+  const [view, setView] = useState('map'); // map | timer | me
+  const [db, setDb] = useState({ places: [], measurements: [], votes: [], facts: [], reviews: [] });
+  const [sessions, setSessions] = useState([]);
+  const [sheet, setSheet] = useState(null); // { placeId } | { cand }
+  const [candidates, setCandidates] = useState([]);
+  const [kinds, setKinds] = useState({ study: true, library: true, cafe: false });
+  const [adding, setAdding] = useState(false);
+  const [pickMode, setPickMode] = useState(false);
+  const [picked, setPicked] = useState(null);
+  const [measuring, setMeasuring] = useState(false);
+  const [showList, setShowList] = useState(false);
+  const [listSort, setListSort] = useState('quiet');
+  const [timerPlaceId, setTimerPlaceId] = useState(null);
+  const [myPos, setMyPos] = useState(null);
+  const [focus, setFocus] = useState(null);
+  const [zoomHint, setZoomHint] = useState(false);
+  const [toast, setToast] = useState('');
+  const [tick, setTick] = useState(0);
+
+  const { places } = db;
+
+  useEffect(() => {
+    fetchAll().then(setDb).catch(() => setToast('데이터를 불러오지 못했어요.'));
+    setSessions(loadSessions());
+    // 위치 권한을 이미 줬다면 바로 내 위치 표시
+    navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') locate(false); }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(''), 3000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const byPlace = useMemo(() => {
+    const group = (list) => list.reduce((a, x) => ((a[x.place_id] ||= []).push(x), a), {});
+    return {
+      m: group(db.measurements), v: group(db.votes), f: group(db.facts), r: group(db.reviews),
+    };
+  }, [db]);
+
+  const summaries = useMemo(() => {
+    const out = {};
+    for (const p of places) out[p.id] = summarize(byPlace.m[p.id] || [], byPlace.v[p.id] || []);
+    return out;
+  }, [places, byPlace]);
+
+  const nowSlot = slotOf(new Date());
+
+  // 현재 열린 상세
+  const sheetPlace = sheet?.placeId ? places.find((p) => p.id === sheet.placeId) : null;
+  const sheetItem = sheetPlace || sheet?.cand || null;
+  const sheetPhone = sheet?.cand?.phone || candidates.find((c) => c.kakao_id && c.kakao_id === sheetPlace?.kakao_id)?.phone;
+  const selectedKey = sheetPlace ? `p:${sheetPlace.id}` : sheet?.cand ? `k:${sheet.cand.kakao_id}` : null;
+
+  const lockFor = (kind, id) => (id ? cooldownLeft(kind, id, CD[kind]) > 0 : false);
+  const locks = useMemo(() => {
+    const id = sheetPlace?.id;
+    return {
+      vote: lockFor('vote', id),
+      review: lockFor('review', id),
+      facts: Object.fromEntries(Object.keys(FACTS).map((k) => [k, lockFor(`fact-${k}`, id)])),
+    };
+  }, [sheetPlace?.id, tick]);
+
+  // 목록: 기록 있는 곳 + 근처 기록 없는 곳
+  const listRows = useMemo(() => {
+    const rows = [
+      ...places.filter((p) => kinds[p.kind] !== false).map((p) => ({ key: `p:${p.id}`, place: p, db: currentDb(summaries[p.id], nowSlot), s: summaries[p.id] })),
+      ...candidates.map((c) => ({ key: `k:${c.kakao_id}`, cand: c, place: c, db: null })),
+    ].map((r) => ({ ...r, dist: myPos ? distanceM(myPos, r.place) : null }));
+    return rows.sort((a, b) =>
+      listSort === 'near' && myPos ? a.dist - b.dist : (a.db ?? 999) - (b.db ?? 999) || (a.dist ?? 0) - (b.dist ?? 0)
+    );
+  }, [places, candidates, summaries, nowSlot, kinds, listSort, myPos]);
+
+  function locate(move = true) {
+    if (!navigator.geolocation) return setToast('이 기기에서는 위치를 쓸 수 없어요.');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setMyPos(p);
+        if (move) setFocus({ ...p, zoom: 4, t: Date.now() });
+      },
+      () => move && setToast('위치 권한을 허용해 주세요.'),
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
+  function openPlace(p) {
+    setSheet({ placeId: p.id });
+    setShowList(false);
+    setFocus({ lat: p.lat, lng: p.lng, t: Date.now() });
+  }
+  function openCandidate(c) {
+    const existing = places.find((p) => p.kakao_id && p.kakao_id === c.kakao_id);
+    if (existing) return openPlace(existing);
+    setSheet({ cand: c });
+    setShowList(false);
+    setFocus({ lat: c.lat, lng: c.lng, t: Date.now() });
+  }
+
+  // 기록 없는 장소에 처음 뭔가 남길 때 등록
+  async function ensurePlace() {
+    if (sheetPlace) return sheetPlace;
+    const c = sheet?.cand;
+    if (!c) return null;
+    const existing = places.find((p) => p.kakao_id === c.kakao_id);
+    if (existing) return existing;
+    const place = await addPlace({ ...c, category: KIND_LABEL[c.kind] || '기타' });
+    setDb((d) => ({ ...d, places: [place, ...d.places] }));
+    setSheet({ placeId: place.id });
+    return place;
+  }
+
+  async function act(fn, errMsg) {
+    try {
+      const place = await ensurePlace();
+      if (place) await fn(place);
+    } catch {
+      setToast(errMsg);
+    }
+  }
+  const push = (table, row) => setDb((d) => ({ ...d, [table]: [row, ...d[table]] }));
+
+  const handleVote = (value) => act(async (p) => {
+    push('votes', await addVote({ place_id: p.id, value }));
+    markCooldown('vote', p.id); setTick((n) => n + 1);
+  }, '투표를 저장하지 못했어요.');
+
+  const handleFact = (key, value) => act(async (p) => {
+    push('facts', await addFact({ place_id: p.id, key, value }));
+    markCooldown(`fact-${key}`, p.id); setTick((n) => n + 1);
+  }, '정보를 저장하지 못했어요.');
+
+  const handleReview = (text, tags) => act(async (p) => {
+    push('reviews', await addReview({ place_id: p.id, text, tags }));
+    markCooldown('review', p.id); setTick((n) => n + 1);
+    setToast('리뷰 고마워요!');
+  }, '리뷰를 저장하지 못했어요.');
+
+  function openMeasure() {
+    if (sheetPlace) {
+      const left = cooldownLeft('measure', sheetPlace.id, CD.measure);
+      if (left) return setToast(`이 장소는 ${Math.ceil(left / 60000)}분 뒤에 다시 잴 수 있어요.`);
+    }
+    setMeasuring(true);
+  }
+  const handleMeasured = (value) => act(async (p) => {
+    push('measurements', await addMeasurement({ place_id: p.id, db: value, source: 'quick' }));
+    markCooldown('measure', p.id);
+    setMeasuring(false);
+    setToast('기록했어요. 고마워요!');
+  }, '측정값을 저장하지 못했어요.');
+
+  const handleStudy = () => act(async (p) => { setTimerPlaceId(p.id); setView('timer'); }, '장소를 저장하지 못했어요.');
+
+  async function handleTimerSample(placeId, value) {
+    try { push('measurements', await addMeasurement({ place_id: placeId, db: value, source: 'timer' })); } catch {}
+  }
+
+  async function handleChooseSearch(item) {
+    setAdding(false);
+    openCandidate(item);
+  }
+  async function handleAddPicked(data) {
+    try {
+      const place = await addPlace(data);
+      setDb((d) => ({ ...d, places: [place, ...d.places] }));
+      setPicked(null);
+      setPickMode(false);
+      openPlace(place);
+    } catch {
+      setToast('장소를 저장하지 못했어요.');
+    }
+  }
+
+  function resetMapUi() {
+    setSheet(null);
+    setShowList(false);
+    setAdding(false);
+    setPickMode(false);
+  }
+
+  return (
+    <div className="app">
+      <div className="content">
+        <div className="map-wrap" style={{ visibility: view === 'map' ? 'visible' : 'hidden' }}>
+          <header className="top">
+            <div className="top-row">
+              <div>
+                <h1>🤫 조용한 공부 지도</h1>
+                <div className="muted small">지금은 {SLOTS[nowSlot]}{isDemo ? ' · 체험 모드' : ''}</div>
+              </div>
+              <InstallButton />
+            </div>
+            <div className="chips kind-chips">
+              {KIND_CHIPS.map(([k, label]) => (
+                <button key={k} className={`chip ${kinds[k] ? 'on' : ''}`} onClick={() => setKinds((s) => ({ ...s, [k]: !s[k] }))}>{label}</button>
+              ))}
+            </div>
+          </header>
+
+          <MapView
+            places={places}
+            summaries={summaries}
+            selectedKey={selectedKey}
+            onSelect={openPlace}
+            onCandidate={openCandidate}
+            onCandidates={setCandidates}
+            addMode={pickMode}
+            onPick={(ll) => setPicked(ll)}
+            kinds={kinds}
+            myPos={myPos}
+            focus={focus}
+            onZoomHint={setZoomHint}
+          />
+
+          {pickMode && <div className="banner">추가할 위치를 지도에서 눌러 주세요</div>}
+          {!pickMode && !sheet && !showList && HAS_KAKAO && (
+            <div className="hint">{zoomHint ? '지도를 확대하면 근처 공부 장소가 다 보여요' : '보라 테두리 = 아직 기록 없는 곳 · 눌러서 정보 보기'}</div>
+          )}
+
+          <div className="fabs" style={{ display: sheet && !showList ? 'none' : undefined }}>
+            <button className="btn round" onClick={() => locate(true)} aria-label="내 위치">📍</button>
+            <button className="btn" onClick={() => { const v = !showList; resetMapUi(); setShowList(v); }}>
+              {showList ? '지도 보기' : '📋 목록'}
+            </button>
+            <button className={`btn ${pickMode ? '' : 'primary'}`} onClick={() => { if (pickMode) return resetMapUi(); resetMapUi(); setAdding(true); }}>
+              {pickMode ? '취소' : '＋ 추가'}
+            </button>
+          </div>
+
+          {showList && (
+            <div className="sheet list">
+              <div className="sec-head">
+                <h2>{SLOTS[nowSlot]} · 공부 장소</h2>
+                <div className="chips">
+                  <button className={`chip ${listSort === 'quiet' ? 'on' : ''}`} onClick={() => setListSort('quiet')}>조용한 순</button>
+                  <button className={`chip ${listSort === 'near' ? 'on' : ''}`} onClick={() => { setListSort('near'); if (!myPos) locate(false); }}>가까운 순</button>
+                </div>
+              </div>
+              {listRows.length === 0 && <p className="muted">지도를 확대하거나 옮겨서 근처 공부 장소를 찾아보세요.</p>}
+              {listRows.map(({ key, place, cand, db: d, s, dist }) => {
+                const lv = levelOf(d);
+                return (
+                  <button key={key} className="list-item" onClick={() => (cand ? openCandidate(cand) : openPlace(place))}>
+                    <span className="slot-dot" style={{ background: lv ? lv.color : '#fff', border: lv ? 'none' : '2px solid #adb5bd' }} />
+                    <span className="grow">
+                      <b>{place.name}</b>
+                      <span className="muted small"> {KIND_LABEL[place.kind] || ''}{dist != null ? ` · ${dist < 1000 ? `${Math.round(dist)}m` : `${(dist / 1000).toFixed(1)}km`}` : ''}</span>
+                      {s?.recent && <div className="tiny" style={{ color: lv?.color }}>{s.recent.minutesAgo}분 전 측정</div>}
+                    </span>
+                    <span className="small">{lv ? lv.label : '기록 없음'}{s?.steady ? ` · ${s.steady.label}` : ''}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {sheetItem && !showList && (
+            <PlaceSheet
+              key={selectedKey}
+              place={sheetItem}
+              phone={sheetPhone}
+              summary={sheetPlace ? summaries[sheetPlace.id] : null}
+              facts={summarizeFacts(sheetPlace ? byPlace.f[sheetPlace.id] || [] : [])}
+              reviews={sheetPlace ? byPlace.r[sheetPlace.id] || [] : []}
+              locks={locks}
+              distance={myPos ? distanceM(myPos, sheetItem) : null}
+              onVote={handleVote}
+              onFact={handleFact}
+              onReview={handleReview}
+              onMeasure={openMeasure}
+              onStudy={handleStudy}
+              onClose={() => setSheet(null)}
+            />
+          )}
+        </div>
+
+        {view === 'timer' && (
+          <StudyTimer
+            places={places}
+            initialPlaceId={timerPlaceId}
+            onSample={handleTimerSample}
+            onFinish={(s) => setSessions(saveSession(s))}
+            onGoMap={() => setView('map')}
+          />
+        )}
+        {view === 'me' && <MyRecords sessions={sessions} onGoTimer={() => setView('timer')} />}
+      </div>
+
+      <nav className="tabs">
+        {[['map', '🗺️', '지도'], ['timer', '⏱️', '타이머'], ['me', '📊', '내 기록']].map(([k, icon, label]) => (
+          <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>
+            <span>{icon}</span>{label}
+          </button>
+        ))}
+      </nav>
+
+      {toast && <div className="toast">{toast}</div>}
+
+      {adding && (
+        <AddPlaceForm
+          onChoose={handleChooseSearch}
+          onPickOnMap={() => { setAdding(false); setPickMode(true); }}
+          onCancel={() => setAdding(false)}
+        />
+      )}
+      {picked && (
+        <AddPlaceForm
+          pickedLatLng={picked}
+          onSubmit={handleAddPicked}
+          onCancel={() => setPicked(null)}
+        />
+      )}
+      {measuring && sheetItem && (
+        <Measure place={sheetItem} onDone={handleMeasured} onClose={() => setMeasuring(false)} />
+      )}
+    </div>
+  );
+}

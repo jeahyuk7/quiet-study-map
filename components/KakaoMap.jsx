@@ -1,0 +1,182 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { levelOf } from '@/lib/noise';
+import { loadKakao, searchNearby, setLastCenter } from '@/lib/kakao';
+
+const CENTER = { lat: 37.449, lng: 126.703 }; // 인천 구월동 근처
+const NEARBY_MAX_LEVEL = 5; // 이보다 멀리 보면 후보 검색 안 함 (쿼터 보호)
+
+const KIND_ICON = { study: '📚', library: '🏛️', cafe: '☕' };
+
+function pin({ color, size, selected, hollow, icon, label, name }) {
+  const wrap = document.createElement('div');
+  wrap.className = 'pin';
+  wrap.title = label;
+  wrap.style.cssText = 'display:flex;flex-direction:column;align-items:center;cursor:pointer;';
+  const el = document.createElement('div');
+  el.style.cssText =
+    `width:${size}px;height:${size}px;border-radius:50%;display:flex;align-items:center;justify-content:center;` +
+    `font-size:${Math.round(size * 0.5)}px;line-height:1;box-shadow:0 2px 6px rgba(0,0,0,.35);` +
+    (hollow
+      ? `background:#fff;border:3px solid #5f3dc4;`
+      : `background:${color};border:${selected ? '3px solid #111' : '3px solid #fff'};`);
+  el.textContent = icon || '';
+  wrap.appendChild(el);
+  if (name) {
+    const t = document.createElement('div');
+    t.textContent = name.length > 12 ? name.slice(0, 12) + '…' : name;
+    t.style.cssText = 'margin-top:2px;font-size:11px;font-weight:700;color:#212529;white-space:nowrap;' +
+      'text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;';
+    wrap.appendChild(t);
+  }
+  return wrap;
+}
+
+export default function KakaoMap({
+  places, summaries, selectedKey, onSelect, addMode, onPick, onCandidate, onCandidates,
+  kinds, myPos, focus, onZoomHint,
+}) {
+  const el = useRef(null);
+  const map = useRef(null);
+  const overlays = useRef([]);
+  const candOverlays = useRef([]);
+  const meOverlay = useRef(null);
+  const cb = useRef({});
+  const kindsRef = useRef(kinds);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [candidates, setCandidates] = useState([]);
+  cb.current = { addMode, onPick, onSelect, onCandidate, onCandidates, onZoomHint };
+  kindsRef.current = kinds;
+
+  async function refreshNearby() {
+    const m = map.current;
+    if (!m) return;
+    const c = m.getCenter();
+    setLastCenter({ lat: c.getLat(), lng: c.getLng() });
+    if (m.getLevel() > NEARBY_MAX_LEVEL) {
+      cb.current.onZoomHint?.(true);
+      setCandidates([]);
+      return;
+    }
+    cb.current.onZoomHint?.(false);
+    const found = await searchNearby(m.getBounds(), kindsRef.current);
+    setCandidates(found);
+  }
+
+  useEffect(() => {
+    let dead = false;
+    let timer;
+    loadKakao()
+      .then((kakao) => {
+        if (dead || map.current) return;
+        const m = new kakao.maps.Map(el.current, {
+          center: new kakao.maps.LatLng(CENTER.lat, CENTER.lng),
+          level: 4,
+        });
+        map.current = m;
+        kakao.maps.event.addListener(m, 'click', (e) => {
+          const { addMode, onPick } = cb.current;
+          if (addMode) onPick({ lat: e.latLng.getLat(), lng: e.latLng.getLng() });
+        });
+        kakao.maps.event.addListener(m, 'idle', () => {
+          clearTimeout(timer);
+          timer = setTimeout(refreshNearby, 400);
+        });
+        setReady(true);
+        refreshNearby();
+      })
+      .catch(() => setFailed(true));
+    return () => {
+      dead = true;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  // 종류 필터 바뀌면 다시 검색
+  useEffect(() => {
+    if (ready) refreshNearby();
+  }, [ready, kinds.study, kinds.library, kinds.cafe]);
+
+  // 등록 안 된 후보만 목록으로 올려 보내기
+  const registeredIds = new Set(places.map((p) => p.kakao_id).filter(Boolean));
+  const fresh = candidates.filter((c) => !registeredIds.has(c.kakao_id));
+  useEffect(() => {
+    cb.current.onCandidates?.(fresh);
+  }, [candidates, places]);
+
+  // 등록된 장소 (소음 색)
+  useEffect(() => {
+    if (!ready) return;
+    const { kakao } = window;
+    overlays.current.forEach((o) => o.setMap(null));
+    overlays.current = places
+      .filter((p) => kinds[p.kind] !== false)
+      .map((p) => {
+        const lv = levelOf(summaries[p.id]?.overall);
+        const selected = selectedKey === `p:${p.id}`;
+        const content = pin({
+          color: lv ? lv.color : '#868e96',
+          size: selected ? 38 : 32,
+          selected,
+          icon: KIND_ICON[p.kind],
+          name: p.name,
+          label: `${p.name} · ${lv ? lv.label : '측정 전'}`,
+        });
+        content.addEventListener('click', (e) => { e.stopPropagation(); cb.current.onSelect(p); });
+        const o = new kakao.maps.CustomOverlay({
+          position: new kakao.maps.LatLng(p.lat, p.lng),
+          content, xAnchor: 0.5, yAnchor: 0.3, zIndex: selected ? 20 : 10, clickable: true,
+        });
+        o.setMap(map.current);
+        return o;
+      });
+  }, [ready, places, summaries, selectedKey, kinds]);
+
+  // 아직 기록 없는 근처 장소 (흰 핀) — 저장하지 않고 화면에만
+  useEffect(() => {
+    if (!ready) return;
+    const { kakao } = window;
+    candOverlays.current.forEach((o) => o.setMap(null));
+    candOverlays.current = fresh.map((c) => {
+      const selected = selectedKey === `k:${c.kakao_id}`;
+      const content = pin({ hollow: !selected, color: '#5f3dc4', selected, size: selected ? 36 : 30, icon: KIND_ICON[c.kind], name: c.name, label: `${c.name} · 아직 기록 없음` });
+      content.addEventListener('click', (e) => { e.stopPropagation(); cb.current.onCandidate(c); });
+      const o = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(c.lat, c.lng),
+        content, xAnchor: 0.5, yAnchor: 0.3, zIndex: selected ? 20 : 5, clickable: true,
+      });
+      o.setMap(map.current);
+      return o;
+    });
+  }, [ready, candidates, places, selectedKey]);
+
+  // 내 위치
+  useEffect(() => {
+    if (!ready || !myPos) return;
+    const { kakao } = window;
+    meOverlay.current?.setMap(null);
+    const dot = document.createElement('div');
+    dot.className = 'me-dot';
+    meOverlay.current = new kakao.maps.CustomOverlay({
+      position: new kakao.maps.LatLng(myPos.lat, myPos.lng), content: dot, xAnchor: 0.5, yAnchor: 0.5, zIndex: 30,
+    });
+    meOverlay.current.setMap(map.current);
+  }, [ready, myPos]);
+
+  // 특정 위치로 이동 (선택한 장소, 내 위치)
+  useEffect(() => {
+    if (!ready || !focus) return;
+    const ll = new window.kakao.maps.LatLng(focus.lat, focus.lng);
+    if (focus.zoom && map.current.getLevel() > focus.zoom) map.current.setLevel(focus.zoom);
+    map.current.panTo(ll);
+  }, [ready, focus]);
+
+  return (
+    <>
+      <div ref={el} className="map" />
+      {failed && <div className="banner error">카카오맵을 불러오지 못했어요. JavaScript 키와 등록한 도메인을 확인해 주세요.</div>}
+    </>
+  );
+}
