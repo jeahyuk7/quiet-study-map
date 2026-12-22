@@ -1,4 +1,4 @@
-* { box-sizing: border-box; min-width: 0; }
+﻿* { box-sizing: border-box; min-width: 0; }
 html, body { margin: 0; height: 100%; font-family: -apple-system, 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; color: #212529; background: #fff; }
 button, input, select { font: inherit; color: inherit; }
 h1 { font-size: 18px; margin: 0; }
@@ -339,3 +339,14 @@ a.chip { text-decoration: none; color: inherit; display: inline-flex; align-item
 .draw-got { display: flex; align-items: center; gap: 14px; line-height: 1.45; } .draw-icon { font-size: 46px; line-height: 1; } .draw-sub { color: #6b4a33; }
 .relics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; border-top: 1px dashed #5a3e2b; padding-top: 10px; }
 .relics > div { display: flex; flex-direction: column; align-items: center; text-align: center; font-size: 11px; gap: 2px; } .relics span { font-size: 26px; } .relics .none { opacity: .45; }
+/* 인스타 링크 설치 페이지 */
+.go { min-height: 100dvh; background: #1e5f61; padding: 14px; display: flex; justify-content: center; color: #1f2a2c; }
+.go-paper { width: 100%; max-width: 440px; background: #f5e9cf; outline: 2px solid #1e5f61; outline-offset: -10px; padding: 34px 28px 28px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.go h1 { font-size: 34px; line-height: 1.2; font-weight: 800; font-family: 'Nanum Myeongjo', AppleMyungjo, 'Noto Serif KR', serif; }
+.go p { margin: 0; } .go-lead { font-size: 16px; line-height: 1.5; } .go-note { font-size: 13px; color: #5b5242; }
+.go img { width: min(52vw, 210px); height: auto; }
+.go-main { width: 100%; min-height: 56px; border: 3px solid #1f2a2c; border-radius: 6px; background: #b5392b; color: #fff6e3; font-size: 19px; font-weight: 800; cursor: pointer; }
+.go-main:focus-visible, .go-sub:focus-visible, .go-link:focus-visible { outline: 3px solid #1c7ed6; outline-offset: 2px; }
+.go-sub { min-height: 44px; padding: 8px 16px; border: 2px solid #1f2a2c; border-radius: 6px; background: transparent; font-weight: 700; cursor: pointer; }
+.go-steps { width: 100%; margin: 0; padding: 14px 16px 14px 38px; text-align: left; font-size: 17px; line-height: 1.9; border: 3px solid #1f2a2c; border-radius: 6px; background: #fbf3df; }
+.go-link { color: #1f2a2c; font-weight: 700; padding: 10px; }
