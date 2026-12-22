@@ -350,3 +350,80 @@ a.chip { text-decoration: none; color: inherit; display: inline-flex; align-item
 .go-sub { min-height: 44px; padding: 8px 16px; border: 2px solid #1f2a2c; border-radius: 6px; background: transparent; font-weight: 700; cursor: pointer; }
 .go-steps { width: 100%; margin: 0; padding: 14px 16px 14px 38px; text-align: left; font-size: 17px; line-height: 1.9; border: 3px solid #1f2a2c; border-radius: 6px; background: #fbf3df; }
 .go-link { color: #1f2a2c; font-weight: 700; padding: 10px; }
+
+/* ================================================================
+   레트로 문방구 테마 — 누런 종이, 굵은 갈색 테두리, 딱 떨어지는 그림자
+   (아래 블록만 지우면 예전 모습으로 돌아감)
+   ================================================================ */
+:root {
+  --ink: #3b2a1e; --paper: #f4ead3; --card: #fffaee; --line-soft: rgba(59, 42, 30, .28);
+  --red: #c8432f; --teal: #23696b; --green: #3d8a4f; --mustard: #e3a82b;
+  --hand: 'Jua', 'Gowun Dodum', sans-serif; --body: 'Gowun Dodum', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+}
+html, body { font-family: var(--body); color: var(--ink); background: var(--paper);
+  background-image: radial-gradient(rgba(59,42,30,.07) 1px, transparent 1.2px); background-size: 6px 6px; }
+h1, h2, h3, .btn, .chip, .tabs button, .score-num, .sogoni-box b, .draw-head b, .sogoni-name, .mode-toggle button, .ticket { font-family: var(--hand); font-weight: 400; letter-spacing: .2px; }
+b, strong { font-weight: 700; }
+.muted { color: #7a6552; }
+.page { background: transparent; }
+
+/* 카드·시트·창: 종이 + 굵은 테두리 + 오프셋 그림자 */
+.card, .top, .sogoni-box, .sogoni-card, .modal, .hint, .letter-row, .go-one {
+  background: var(--card); border: 2px solid var(--ink); border-radius: 10px; box-shadow: 4px 4px 0 var(--ink);
+}
+.sheet { background: var(--card); border: 2px solid var(--ink); border-bottom: none; border-radius: 14px 14px 0 0; box-shadow: 0 -4px 0 var(--ink); }
+.modal { border-radius: 14px 14px 0 0; box-shadow: 0 -4px 0 var(--ink); border-bottom: none; }
+.modal-bg { background: rgba(59, 42, 30, .45); }
+.top { border-radius: 10px; }
+.hint { box-shadow: 2px 2px 0 var(--ink); color: var(--ink); }
+.banner { background: var(--ink); color: var(--card); border: 2px solid var(--ink); border-radius: 8px; box-shadow: 3px 3px 0 rgba(0,0,0,.25); }
+.banner.error { background: var(--red); }
+
+/* 버튼: 누르면 꾹 들어가는 블록 */
+.btn { background: var(--card); color: var(--ink); border: 2px solid var(--ink); border-radius: 8px; box-shadow: 3px 3px 0 var(--ink); transition: transform .06s, box-shadow .06s; }
+.btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.btn.primary { background: var(--green); color: #fffaee; border-color: var(--ink); }
+.btn.danger { background: var(--ink); color: var(--card); }
+.btn.naver { border-color: var(--ink); }
+.btn.vote { box-shadow: 2px 2px 0 var(--ink); }
+.btn.round { border-radius: 8px; }
+
+/* 칩: 스티커 */
+.chip { background: var(--card); color: var(--ink); border: 2px solid var(--ink); border-radius: 8px; box-shadow: 2px 2px 0 var(--ink); }
+.chip.on { background: var(--ink); color: var(--card); border-color: var(--ink); }
+.chip.kind-study.on, .chip.kind-library.on, .chip.kind-cafe.on, .chip.kind-bookcafe.on, .chip.mood.on, .chip.install { border-color: var(--ink); color: #fffaee; }
+.chip.kind-bookcafe.on { background: #2b8a3e; }
+.chip.install { background: var(--green); }
+.chip.visited { border-color: var(--ink); }
+
+/* 입력칸 */
+.page input, .modal input, .page select, .modal select, textarea { border: 2px solid var(--ink); border-radius: 8px; background: #fffdf6; color: var(--ink); font-family: var(--body); }
+.letter-paper { border: 2px solid var(--ink); }
+
+/* 목록·구분선은 점선 */
+.list-item { border-bottom: 1.5px dashed var(--line-soft); }
+.sheet.detail section { border-top: 1.5px dashed var(--line-soft); }
+
+/* 아래 탭: 문방구 간판 띠 */
+.tabs { background: var(--card); border-top: 2px solid var(--ink); }
+.tabs button { color: #8a735e; }
+.tabs button.on { color: var(--red); }
+
+/* 지도 보기 전환 */
+.mode-toggle { background: var(--paper); border: 2px solid var(--ink); border-radius: 8px; padding: 2px; }
+.mode-toggle button { border-radius: 5px; color: var(--ink); }
+.mode-toggle button.on { background: var(--ink); color: var(--card); box-shadow: none; }
+
+/* 소곤이 상자: 문방구 선반 */
+.sogoni-box { background: #f8eccb; }
+.sogoni-say { border: 2px solid var(--ink); background: var(--card); box-shadow: 2px 2px 0 var(--ink); }
+.score-box { border-width: 2px; border-radius: 10px; background: var(--card); box-shadow: 3px 3px 0 var(--ink); }
+.score-box.est { border: 2px dashed var(--ink); background: #f8f1e1; box-shadow: none; }
+.open-line { border: 2px solid var(--ink); border-radius: 8px; }
+.draw { box-shadow: 4px 4px 0 var(--ink); }
+.goal-card, .empty-room, .stat, .room-card, .rank-card { background: var(--card); border: 2px solid var(--ink); border-radius: 10px; box-shadow: 3px 3px 0 var(--ink); }
+.empty-room { border-style: dashed; box-shadow: none; background: #f8f1e1; }
+.open-line { background: #f8f1e1; color: var(--ink); }
+.open-line.open { background: #e4f1dc; color: #255c33; }
+.open-line.soon { background: #fbe9c8; color: #8a4b00; }
+.open-line.closed { background: #f6d9d1; color: #8f2a1d; }

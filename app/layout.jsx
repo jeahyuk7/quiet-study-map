@@ -1,4 +1,6 @@
 import 'leaflet/dist/leaflet.css';
+import '@fontsource/gowun-dodum/400.css';
+import '@fontsource/jua/400.css';
 import './globals.css';
 import { Analytics } from '@vercel/analytics/next';
 

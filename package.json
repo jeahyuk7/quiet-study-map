@@ -8,6 +8,8 @@
     "start": "next start"
   },
   "dependencies": {
+    "@fontsource/gowun-dodum": "^5.3.1",
+    "@fontsource/jua": "^5.3.1",
     "@supabase/supabase-js": "^2.45.0",
     "@vercel/analytics": "^2.0.1",
     "leaflet": "^1.9.4",
