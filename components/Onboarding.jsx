@@ -39,8 +39,9 @@ const STEPS = [
   },
 ];
 
-export default function Onboarding({ onClose }) {
+export default function Onboarding({ onClose, first = false }) {
   const [i, setI] = useState(0);
+  const [full, setFull] = useState(!first); // 처음엔 한 장만, 원하면 전체 사용법
   const step = STEPS[i];
   const last = i === STEPS.length - 1;
 
@@ -56,6 +57,12 @@ export default function Onboarding({ onClose }) {
         <div className="ob-art">{step.art}</div>
         <h3>{step.title}</h3>
         <p className="ob-body">{step.body}</p>
+        {!full ? (
+          <div className="row">
+            <button className="btn" onClick={() => { setFull(true); setI(1); }}>사용법 보기</button>
+            <button className="btn primary" onClick={finish}>바로 시작</button>
+          </div>
+        ) : (<>
         <div className="ob-dots" aria-hidden="true">
           {STEPS.map((_, n) => <span key={n} className={n === i ? 'on' : ''} />)}
         </div>
@@ -63,6 +70,7 @@ export default function Onboarding({ onClose }) {
           {i > 0 ? <button className="btn" onClick={() => setI(i - 1)}>이전</button> : <button className="btn" onClick={finish}>건너뛰기</button>}
           <button className="btn primary" onClick={() => (last ? finish() : setI(i + 1))}>{last ? '시작하기' : '다음'}</button>
         </div>
+        </>)}
       </div>
     </div>
   );

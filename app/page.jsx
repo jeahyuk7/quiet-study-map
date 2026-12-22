@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  fetchAll, addPlace, addMeasurement, addVote, addFact, addReview, isDemo,
+  fetchAll, addPlace, addMeasurement, addVote, addFact, addReview, addPlaceInfo, isDemo,
   cooldownLeft, markCooldown, loadSessions, saveSession, updateSession,
   loadFavs, toggleFav, loadMySpots, addMySpot, removeMySpot, isMySpot,
 } from '@/lib/store';
@@ -13,6 +13,8 @@ import {
 import { summarize, summarizeFacts, slotOf, focusScore, focusBand, isRough, expectedScore, sortScore, localRank, distanceM, SLOTS, FACTS, MOOD_TAG, streakOf, fmtMinutes } from '@/lib/noise';
 import { HAS_KAKAO, regionAt, regionStudyPlaces } from '@/lib/kakao';
 import { checkNear, nearMessage, markVisit, visitedRecently, MEASURE_RADIUS, VISIT_RADIUS } from '@/lib/geo';
+import { latestInfo, openStatus } from '@/lib/hours';
+import DailyDraw from '@/components/DailyDraw';
 import PlaceSheet from '@/components/PlaceSheet';
 import Measure from '@/components/Measure';
 import AddPlaceForm from '@/components/AddPlaceForm';
@@ -48,7 +50,7 @@ const dayKeyOf = (d) => new Date(d).toLocaleDateString('sv-SE');
 
 export default function Home() {
   const [view, setView] = useState('timer'); // timer | map | room | pioneer | me
-  const [db, setDb] = useState({ places: [], measurements: [], votes: [], facts: [], reviews: [] });
+  const [db, setDb] = useState({ places: [], measurements: [], votes: [], facts: [], reviews: [], place_info: [] });
   const [sessions, setSessions] = useState([]);
   const [sheet, setSheet] = useState(null); // { placeId } | { cand }
   const [candidates, setCandidates] = useState([]);
@@ -59,6 +61,7 @@ export default function Home() {
   const [measuring, setMeasuring] = useState(false);
   const [showList, setShowList] = useState(false);
   const [listSort, setListSort] = useState('quiet');
+  const [onlyOpen, setOnlyOpen] = useState(false);
   const [timerPlaceId, setTimerPlaceId] = useState(null);
   const [myPos, setMyPos] = useState(null);
   const [focus, setFocus] = useState(null);
@@ -371,6 +374,16 @@ export default function Home() {
     markCooldown(`fact-${key}`, p.id); setTick((n) => n + 1);
   }, '정보를 저장하지 못했어요.');
 
+  const handleInfo = async (row) => {
+    let ok = false;
+    await act(async (p) => {
+      push('place_info', await addPlaceInfo({ ...row, place_id: p.id }));
+      setToast('적어줘서 고마워요!');
+      ok = true;
+    }, '정보를 저장하지 못했어요. 잠시 후 다시 해주세요.');
+    return ok;
+  };
+
   const handleReview = (text, tags) => act(async (p) => {
     push('reviews', await addReview({ place_id: p.id, text, tags }));
     markCooldown('review', p.id); setTick((n) => n + 1);
@@ -482,6 +495,14 @@ export default function Home() {
   const timerHeader = (
     <>
     {eventBanner}
+    <DailyDraw refresh={eggTick} />
+    {goOne && (
+      <button className="go-one" onClick={() => { setView('map'); openPlace(goOne); }}>
+        <span className="muted small">고르기 귀찮으면 여기로</span>
+        <b>{goOne.name} · {scores[goOne.id]}점</b>
+        <span className={`open-tag ${openOf(goOne.id).state}`}>{openOf(goOne.id).text}</span>
+      </button>
+    )}
     <div className="today-row">
       <span>오늘 <b>{fmtMinutes(todayMinutes)}</b></span>
       {streak > 0 && <span>🔥 <b>{streak}일</b> 연속</span>}
@@ -582,17 +603,21 @@ export default function Home() {
                   <button className={`chip ${listSort === 'quiet' ? 'on' : ''}`} onClick={() => setListSort('quiet')}>집중 점수 순</button>
                   <button className={`chip ${listSort === 'near' ? 'on' : ''}`} onClick={() => { setListSort('near'); if (!myPos) locate(false); }}>가까운 순</button>
                   <button className={`chip ${onlyFav ? 'on' : ''}`} onClick={() => setOnlyFav((v) => !v)}>⭐ 즐겨찾기</button>
+                  <button className={`chip ${onlyOpen ? 'on' : ''}`} onClick={() => setOnlyOpen((v) => !v)}>지금 연 곳만</button>
                 </div>
               </div>
-              {listRows.length === 0 && <p className="muted">지도를 확대하거나 옮겨서 근처 공부 장소를 찾아보세요.</p>}
+              {listRows.length === 0 && onlyOpen && <p className="muted">지금 열린 걸로 확인된 곳이 아직 없어요. 장소를 눌러 영업시간을 적어주면 여기에 나와요.</p>}
+              {listRows.length === 0 && !onlyOpen && <p className="muted">지도를 확대하거나 옮겨서 근처 공부 장소를 찾아보세요.</p>}
               {listRows.map(({ key, place, cand, score, s, dist }) => {
                 const lv = focusBand(score);
+                const op = openOf(cand ? null : place.id);
                 return (
                   <button key={key} className="list-item" onClick={() => (cand ? openCandidate(cand) : openPlace(place))}>
                     <span className="slot-dot" style={{ background: lv ? lv.color : '#fff', border: lv ? 'none' : '2px solid #adb5bd' }} />
                     <span className="grow">
                       <b>{favs.includes(place.id) ? '⭐ ' : ''}{place.name}</b>
                       <span className="muted small"> {KIND_LABEL[place.kind] || ''}{dist != null ? ` · ${dist < 1000 ? `${Math.round(dist)}m` : `${(dist / 1000).toFixed(1)}km`}` : ''}</span>
+                      {op.state !== 'unknown' && <div className={`open-tag ${op.state}`}>{op.text}</div>}
                       {s?.recent && <div className="tiny" style={{ color: lv?.color }}>{s.recent.minutesAgo}분 전 측정</div>}
                     </span>
                     <span className="small list-score">{lv ? <><b style={{ color: lv.color }}>{isRough(s) ? '약 ' : ''}{score}점</b> {lv.label}</> : <span className="muted">예상 {expectedScore(place.kind)}점 · 미개척</span>}</span>
@@ -614,6 +639,8 @@ export default function Home() {
               reviews={sheetPlace ? byPlace.r[sheetPlace.id] || [] : []}
               locks={locks}
               distance={myPos ? distanceM(myPos, sheetItem) : null}
+              info={sheetPlace ? infos[sheetPlace.id] : null}
+              onInfo={handleInfo}
               onVote={gated(handleVote)}
               onFact={gated(handleFact)}
               onReview={async (t, g) => { if (await requireVisit()) await handleReview(t, g); }}
@@ -709,7 +736,7 @@ export default function Home() {
 
       {shareCard && <ShareCard card={shareCard} title={shareCard.title} note={shareCard.note} onClose={() => setShareCard(null)} />}
 
-      {showGuide && <Onboarding onClose={() => setShowGuide(false)} />}
+      {showGuide && <Onboarding first={showGuide === 'first'} onClose={() => setShowGuide(false)} />}
 
       {levelUp && (
         <div className="modal-bg" onClick={() => setLevelUp(null)}>
