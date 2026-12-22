@@ -18,6 +18,8 @@
 5. **대회 켜기 (원할 때)** — `lib/event.js`에서 `ENABLED = true`, 상금·기간·`contact`(인스타 계정) 확인 후 푸시.
    켜기 전에 `?event=preview`를 주소 뒤에 붙이면 미리 볼 수 있어요.
 
+6. **영업시간·가격·예약 SQL** — `supabase/place_info.sql`을 SQL Editor에서 실행. 실행 전에도 앱은 열리고, 정보 저장만 안 돼요.
+
 ## 이미 적용된 것 (서버)
 - `supabase/social.sql` — 익명 계정, 공부방(5명), 개척 랭킹, 땅따먹기
 - `supabase/security.sql` 중 조작 방지 부분 — 기록 도배·하루 16시간 초과·과거 날짜·욕설 닉네임 차단

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { FACTS, REVIEW_TAGS, SLOTS, SOUNDS, VOTES, levelOf, slotOf, focusScore, focusBand, isRough } from '@/lib/noise';
+import PlaceInfo from '@/components/PlaceInfo';
 import { kakaoDirectionsUrl, kakaoPlaceUrl } from '@/lib/kakao';
 
 const KIND_LABEL = { study: '스터디카페', library: '도서관', cafe: '카페', hobby: '취미' };
@@ -24,7 +25,7 @@ function timeAgo(iso) {
 export default function PlaceSheet({
   place, phone, summary, facts, reviews, locks, distance,
   onVote, onFact, onReview, onMeasure, onStudy, onClose,
-  visited, fav, onFav, checking, pioneer, score, rank,
+  visited, fav, onFav, checking, pioneer, score, rank, info, onInfo,
 }) {
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState('');
@@ -62,6 +63,8 @@ export default function PlaceSheet({
           <button className="icon" onClick={onClose} aria-label="닫기">✕</button>
         </div>
       </div>
+
+      <PlaceInfo place={place} info={info} open24={facts?.open24?.verdict === true} onSave={onInfo} />
 
       <div className={`pioneer-line ${pioneer ? '' : 'open'}`}>
         {pioneer
