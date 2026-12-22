@@ -10,6 +10,15 @@ const H = 1350;
 const SITE = 'quiet-study-map.vercel.app';
 
 function svgToImage(svg) {
+  if (svg.tagName === 'IMG') {
+    // 그림 파일 소곤이: 같은 주소로 다시 불러와 캔버스에 그림
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = svg.currentSrc || svg.src;
+    });
+  }
   return new Promise((resolve, reject) => {
     const clone = svg.cloneNode(true);
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -73,7 +82,8 @@ async function draw(canvas, svg, card) {
 
   try {
     const img = await svgToImage(svg);
-    ctx.drawImage(img, (W - 560) / 2, 395, 560, 588);
+    if (img.naturalWidth && img.naturalWidth === img.naturalHeight) ctx.drawImage(img, (W - 588) / 2, 395, 588, 588);
+    else ctx.drawImage(img, (W - 560) / 2, 395, 560, 588);
   } catch {}
 
   // 장소 · 소음 · 연속
@@ -100,7 +110,7 @@ export default function ShareCard({ card, onClose, title, note }) {
   useEffect(() => {
     let dead = false;
     (async () => {
-      const svg = svgBox.current?.querySelector('svg');
+      const svg = svgBox.current?.querySelector('img.sogoni-img, svg');
       if (!svg || !canvas.current) return;
       await draw(canvas.current, svg, card);
       canvas.current.toBlob((b) => {

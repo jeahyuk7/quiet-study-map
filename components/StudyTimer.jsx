@@ -280,7 +280,7 @@ export default function StudyTimer({
   const ps = phase === 'running' ? pomoState(mode, elapsed) : null;
   const pureMs = Math.max(0, elapsed - restMsOf(mode, elapsed) - away.ms);
   const info = stageInfo(totalMinutes + pureMs / 60000, look.branch);
-  const mood = now < sadUntil ? 'sad' : ps?.resting ? 'happy' : liveDb == null ? 'neutral' : liveDb < 55 ? 'calm' : 'noisy';
+  const mood = now < sadUntil ? 'sad' : ps?.resting ? 'happy' : sampling ? 'measure' : liveDb == null ? 'neutral' : liveDb < 55 ? 'calm' : 'noisy';
   const say =
     mood === 'sad' ? '어디 갔었어… 기다렸어요'
       : ps?.resting ? '쉬는 시간! 기지개 켜고 물 한 잔'

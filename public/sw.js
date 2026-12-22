@@ -1,5 +1,5 @@
 // 조용한 공부 지도 서비스워커: 앱 껍데기만 캐시 (지도·데이터는 항상 새로 받음)
-const CACHE = 'quiet-map-v2';
+const CACHE = 'quiet-map-v3';
 const SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (e) => {
