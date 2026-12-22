@@ -5,7 +5,7 @@ create table if not exists places (
   name text not null check (char_length(name) between 1 and 60),
   address text,
   category text not null default '기타',
-  kind text not null default 'etc' check (kind in ('study', 'library', 'cafe', 'hobby', 'etc')),
+  kind text not null default 'etc' check (kind in ('study', 'library', 'cafe', 'bookcafe', 'etc')),
   kakao_id text unique,                                           -- 카카오 장소 ID (중복 등록 방지)
   lat double precision not null check (lat between 33 and 39),    -- 한국 범위
   lng double precision not null check (lng between 124 and 132),

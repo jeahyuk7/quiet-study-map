@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { focusBand } from '@/lib/noise';
+import { focusBand, expectedScore } from '@/lib/noise';
 import { loadKakao, searchNearby, setLastCenter } from '@/lib/kakao';
 import { cellBounds } from '@/lib/social';
 
@@ -9,11 +9,19 @@ const CENTER = { lat: 37.449, lng: 126.703 }; // 인천 구월동 근처
 const NEARBY_MAX_LEVEL = 5; // 이보다 멀리 보면 후보 검색 안 함 (쿼터 보호)
 const CAFE_MAX_LEVEL = 3; // 카페는 수가 많아서 이만큼 확대했을 때만
 
-const KIND_ICON = { study: '📚', library: '🏛️', cafe: '☕', hobby: '🎲' };
+const KIND_ICON = { study: '📚', library: '🏛️', cafe: '☕', bookcafe: '📖' };
 // 테두리 = 장소 종류, 안쪽 = 소음 단계(기록 없으면 흰색)
-export const KIND_COLOR = { study: '#5f3dc4', library: '#1971c2', cafe: '#9c6644', hobby: '#0c8599', etc: '#495057' };
+export const KIND_COLOR = { study: '#5f3dc4', library: '#1971c2', cafe: '#9c6644', bookcafe: '#2b8a3e', etc: '#495057' };
 
-function pin({ color, size, selected, hollow, icon, label, name, ring, num }) {
+function dotPin({ ring, label, color }) {
+  const el = document.createElement('div');
+  el.className = 'pin dot';
+  el.title = label;
+  el.style.cssText = `width:14px;height:14px;border-radius:50%;cursor:pointer;background:${color || '#fff'};border:3px solid ${ring || '#495057'};box-shadow:0 1px 3px rgba(0,0,0,.35);`;
+  return el;
+}
+
+function pin({ color, size, selected, hollow, icon, label, name, ring, num, est }) {
   const wrap = document.createElement('div');
   wrap.className = 'pin';
   wrap.title = label;
@@ -23,6 +31,7 @@ function pin({ color, size, selected, hollow, icon, label, name, ring, num }) {
     `width:${size}px;height:${size}px;border-radius:50%;display:flex;align-items:center;justify-content:center;` +
     `font-size:${Math.round(size * (num ? 0.42 : 0.5))}px;line-height:1;box-shadow:0 2px 6px rgba(0,0,0,.35);` +
     (num ? 'color:#fff;font-weight:800;text-shadow:0 1px 2px rgba(0,0,0,.35);' : '') +
+    (est ? `color:#868e96;font-weight:800;font-size:${Math.round(size * 0.4)}px;border-style:dashed !important;` : '') +
     `background:${hollow ? '#fff' : color};border:${selected ? 4 : 3}px solid ${ring || '#495057'};` +
     (selected ? 'outline:2px solid #111;outline-offset:1px;' : '');
   el.textContent = icon || '';
@@ -39,7 +48,7 @@ function pin({ color, size, selected, hollow, icon, label, name, ring, num }) {
 
 export default function KakaoMap({
   places, summaries, scores = {}, selectedKey, onSelect, addMode, onPick, onCandidate, onCandidates,
-  kinds, myPos, focus, onZoomHint, moodIds, favIds, onView, cells, myId,
+  kinds, myPos, focus, onZoomHint, moodIds, favIds, onView, cells, myId, mode = 'explore', topKeys,
 }) {
   const el = useRef(null);
   const map = useRef(null);
@@ -54,6 +63,8 @@ export default function KakaoMap({
   const [candidates, setCandidates] = useState([]);
   cb.current = { addMode, onPick, onSelect, onCandidate, onCandidates, onZoomHint, onView };
   kindsRef.current = kinds;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
 
   async function refreshNearby() {
     const m = map.current;
@@ -68,6 +79,7 @@ export default function KakaoMap({
       minLng: b.getSouthWest().getLng(), maxLng: b.getNorthEast().getLng(),
     });
     const k = kindsRef.current;
+    if (modeRef.current === 'mine') { cb.current.onZoomHint?.(false); setCandidates([]); return; }
     if (level > NEARBY_MAX_LEVEL || k.onlyMood) {
       cb.current.onZoomHint?.(k.onlyMood ? false : 'far');
       setCandidates([]);
@@ -111,7 +123,7 @@ export default function KakaoMap({
   // 종류 필터 바뀌면 다시 검색
   useEffect(() => {
     if (ready) refreshNearby();
-  }, [ready, kinds.study, kinds.library, kinds.cafe, kinds.hobby, kinds.onlyMood]);
+  }, [ready, kinds.study, kinds.library, kinds.cafe, kinds.bookcafe, kinds.onlyMood, mode]);
 
   // 등록 안 된 후보만 목록으로 올려 보내기
   const registeredIds = new Set(places.map((p) => p.kakao_id).filter(Boolean));
@@ -131,25 +143,28 @@ export default function KakaoMap({
         const sc = scores[p.id];
         const lv = focusBand(sc);
         const selected = selectedKey === `p:${p.id}`;
-        const content = pin({
+        const small = mode === 'explore' && !selected && !topKeys?.has(`p:${p.id}`) && !favIds?.includes(p.id);
+        const content = small ? dotPin({ ring: KIND_COLOR[p.kind], color: lv?.color, label: `${p.name} · ${lv ? `${sc}점` : `예상 ${expectedScore(p.kind)}점`}` }) : pin({
           color: lv ? lv.color : '#868e96',
           size: selected ? 38 : 32,
           selected,
-          icon: sc != null ? String(sc) : KIND_ICON[p.kind],
+          hollow: sc == null,
+          icon: String(sc != null ? sc : expectedScore(p.kind)),
           num: sc != null,
+          est: sc == null,
           name: (favIds?.includes(p.id) ? '⭐ ' : '') + p.name,
           ring: KIND_COLOR[p.kind],
-          label: `${p.name} · ${lv ? `집중 점수 ${sc}점 ${lv.label}` : '측정 전'}`,
+          label: `${p.name} · ${lv ? `집중 점수 ${sc}점 ${lv.label}` : `예상 ${expectedScore(p.kind)}점 · 아직 아무도 안 쟀어요`}`,
         });
         content.addEventListener('click', (e) => { e.stopPropagation(); cb.current.onSelect(p); });
         const o = new kakao.maps.CustomOverlay({
           position: new kakao.maps.LatLng(p.lat, p.lng),
-          content, xAnchor: 0.5, yAnchor: 0.3, zIndex: selected ? 20 : 10, clickable: true,
+          content, xAnchor: 0.5, yAnchor: small ? 0.5 : 0.3, zIndex: selected ? 20 : small ? 6 : 10, clickable: true,
         });
         o.setMap(map.current);
         return o;
       });
-  }, [ready, places, summaries, selectedKey, kinds, moodIds, favIds]);
+  }, [ready, places, summaries, selectedKey, kinds, moodIds, favIds, mode, topKeys]);
 
   // 아직 기록 없는 근처 장소 (흰 핀) — 저장하지 않고 화면에만
   useEffect(() => {
@@ -158,16 +173,17 @@ export default function KakaoMap({
     candOverlays.current.forEach((o) => o.setMap(null));
     candOverlays.current = fresh.map((c) => {
       const selected = selectedKey === `k:${c.kakao_id}`;
-      const content = pin({ hollow: true, selected, size: selected ? 36 : 30, icon: KIND_ICON[c.kind], name: c.name, ring: KIND_COLOR[c.kind], label: `${c.name} · 아직 기록 없음` });
+      const small = !selected && !topKeys?.has(`k:${c.kakao_id}`);
+      const content = small ? dotPin({ ring: KIND_COLOR[c.kind], label: `${c.name} · 예상 ${expectedScore(c.kind)}점` }) : pin({ hollow: true, est: true, selected, size: selected ? 36 : 30, icon: String(expectedScore(c.kind)), name: c.name, ring: KIND_COLOR[c.kind], label: `${c.name} · 예상 ${expectedScore(c.kind)}점 · 아직 아무도 안 쟀어요` });
       content.addEventListener('click', (e) => { e.stopPropagation(); cb.current.onCandidate(c); });
       const o = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(c.lat, c.lng),
-        content, xAnchor: 0.5, yAnchor: 0.3, zIndex: selected ? 20 : 5, clickable: true,
+        content, xAnchor: 0.5, yAnchor: small ? 0.5 : 0.3, zIndex: selected ? 20 : small ? 4 : 5, clickable: true,
       });
       o.setMap(map.current);
       return o;
     });
-  }, [ready, candidates, places, selectedKey]);
+  }, [ready, candidates, places, selectedKey, topKeys]);
 
   // 땅따먹기: 칸마다 주인 색 (내 땅은 진하게)
   useEffect(() => {

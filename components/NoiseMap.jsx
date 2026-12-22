@@ -4,7 +4,7 @@
 import { useEffect } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Tooltip, Rectangle, useMap, useMapEvents } from 'react-leaflet';
 import { cellBounds } from '@/lib/social';
-import { focusBand } from '@/lib/noise';
+import { focusBand, expectedScore } from '@/lib/noise';
 
 const CENTER = [37.449, 126.703];
 
@@ -49,7 +49,7 @@ export default function NoiseMap({ places, summaries, scores = {}, selectedKey, 
             pathOptions={{ color: selected ? '#111' : '#fff', weight: selected ? 3 : 2, fillColor: lv ? lv.color : '#adb5bd', fillOpacity: 0.9 }}
             eventHandlers={{ click: () => onSelect(p) }}
           >
-            <Tooltip direction="top" offset={[0, -8]}>{p.name} · {lv ? `${scores[p.id]}점 ${lv.label}` : '측정 전'}</Tooltip>
+            <Tooltip direction="top" offset={[0, -8]}>{p.name} · {lv ? `${scores[p.id]}점 ${lv.label}` : `예상 ${expectedScore(p.kind)}점`}</Tooltip>
           </CircleMarker>
         );
       })}

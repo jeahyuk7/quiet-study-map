@@ -54,7 +54,7 @@ const FOCUS = [
 export default function StudyTimer({
   places, favs = [], mySpots = [], onAddMySpot, onRemoveMySpot,
   initialPlaceId, onSample, onFinish, onRate, onGoMap, totalMinutes = 0,
-  onStart, onBeat, onStopped, onShare, header, onEgg,
+  onStart, onBeat, onStopped, onShare, header, onEgg, renderExtra,
 }) {
   const allSpots = [...mySpots, ...places];
   const [placeId, setPlaceId] = useState(initialPlaceId || favs.find((f) => places.some((p) => p.id === f)) || mySpots[0]?.id || places[0]?.id || '');
@@ -301,6 +301,7 @@ export default function StudyTimer({
               <div className="muted small">{info.next ? `다음 레벨까지 ${fmtMinutes(info.minutesToNext)}` : '최고 레벨이에요!'}</div>
             </div>
           </div>
+          {renderExtra?.(allSpots.find((p) => p.id === placeId)?.name || null)}
           <label className="small muted" htmlFor="placeSel">어디서 공부해요?</label>
           {allSpots.length === 0 && (
             <div className="quick-start">

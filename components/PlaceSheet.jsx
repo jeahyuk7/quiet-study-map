@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { FACTS, REVIEW_TAGS, SLOTS, SOUNDS, VOTES, levelOf, slotOf, focusScore, focusBand, isRough } from '@/lib/noise';
+import { FACTS, REVIEW_TAGS, SLOTS, SOUNDS, VOTES, levelOf, slotOf, focusScore, focusBand, isRough, expectedScore } from '@/lib/noise';
 import { kakaoDirectionsUrl, kakaoPlaceUrl } from '@/lib/kakao';
 
-const KIND_LABEL = { study: '스터디카페', library: '도서관', cafe: '카페', hobby: '취미' };
+const KIND_LABEL = { study: '스터디카페', library: '도서관', cafe: '카페', bookcafe: '북카페·서점', etc: '기타' };
 
 function Steady({ s }) {
   if (!s) return null;
@@ -90,7 +90,14 @@ export default function PlaceSheet({
             </div>
           </div>
         ) : (
-          <div className="tags"><span className="tag">아직 아무도 안 쟀어요 · 첫 기록을 남겨주세요</span></div>
+          <div className="score-box est">
+            <div className="score-num">{expectedScore(place.kind)}<span>점</span></div>
+            <div>
+              <b>예상 점수</b>
+              <div className="small">아직 아무도 안 쟀어요. {KIND_LABEL[place.kind] || '이런 곳'} 평균으로 깔아둔 점수예요.</div>
+              <div className="muted tiny">처음 재면 실제 점수로 바뀌고, 내가 1호 개척자가 돼요 🚩</div>
+            </div>
+          </div>
         )}
         {summary?.recent && (
           <div className="recent" style={{ borderColor: recentLv.color }}>

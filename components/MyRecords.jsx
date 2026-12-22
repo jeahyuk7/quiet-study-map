@@ -19,7 +19,7 @@ function startOfWeek() {
   return d;
 }
 
-export default function MyRecords({ sessions, onGoTimer, onShowGuide, soundOfPlace, onShareToday, onEgg, eggTick = 0, mix = [], account }) {
+export default function MyRecords({ sessions, onGoTimer, onShowGuide, soundOfPlace, onShareToday, onEgg, eggTick = 0, mix = [], account, letters }) {
   const look = useLook();
   const [slot, setSlot] = useState('head');
   const [eggs, setEggs] = useState({});
@@ -72,6 +72,7 @@ export default function MyRecords({ sessions, onGoTimer, onShowGuide, soundOfPla
       </div>
 
       {account}
+      {letters}
 
       {/* 오늘 목표 */}
       <div className="goal-card">

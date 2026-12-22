@@ -10,7 +10,7 @@ import {
 import {
   loadMyProfile, saveMyProfile, knownErr, setStudying, heartbeat, logStudy, pioneerRanking, placePioneers, territory,
 } from '@/lib/social';
-import { summarize, summarizeFacts, slotOf, focusScore, focusBand, isRough, localRank, distanceM, SLOTS, FACTS, MOOD_TAG, streakOf, fmtMinutes } from '@/lib/noise';
+import { summarize, summarizeFacts, slotOf, focusScore, focusBand, isRough, expectedScore, sortScore, localRank, distanceM, SLOTS, FACTS, MOOD_TAG, streakOf, fmtMinutes } from '@/lib/noise';
 import { HAS_KAKAO, regionAt, regionStudyPlaces } from '@/lib/kakao';
 import { checkNear, nearMessage, markVisit, visitedRecently, MEASURE_RADIUS, VISIT_RADIUS } from '@/lib/geo';
 import PlaceSheet from '@/components/PlaceSheet';
@@ -23,6 +23,8 @@ import InAppBanner from '@/components/InAppBanner';
 import AccountCard from '@/components/AccountCard';
 import { readReturn, syncOnOpen, backupNow } from '@/lib/account';
 import Onboarding, { ONBOARD_KEY } from '@/components/Onboarding';
+import { LetterWrite, LetterArrived, LetterBox } from '@/components/Letters';
+import { loadLetters, arrived, markOpened } from '@/lib/letters';
 import Sogoni, { stageInfo } from '@/components/Sogoni';
 import StudyRooms from '@/components/StudyRooms';
 import Pioneer from '@/components/Pioneer';
@@ -37,8 +39,8 @@ const MapView = dynamic(
   { ssr: false }
 );
 
-const KIND_LABEL = { study: '스터디카페', library: '도서관', cafe: '카페', hobby: '취미', etc: '기타' };
-const KIND_CHIPS = [['study', '📚 스터디카페'], ['library', '🏛️ 도서관'], ['cafe', '☕ 카페'], ['hobby', '🎲 취미']];
+const KIND_LABEL = { study: '스터디카페', library: '도서관', cafe: '카페', bookcafe: '북카페·서점', etc: '기타' };
+const KIND_CHIPS = [['study', '📚 스터디카페'], ['library', '🏛️ 도서관'], ['cafe', '☕ 카페'], ['bookcafe', '📖 북카페·서점']];
 const CD = { measure: 10, vote: 180, fact: 1440, review: 1440 }; // 분
 const TABS = [['timer', '⏱️', '타이머'], ['map', '🗺️', '지도'], ['room', '👥', '공부방'], ['pioneer', '🚩', '개척'], ['me', '📊', '기록']];
 const WORLD = { minLat: 33, maxLat: 39, minLng: 124, maxLng: 132 };
@@ -50,7 +52,7 @@ export default function Home() {
   const [sessions, setSessions] = useState([]);
   const [sheet, setSheet] = useState(null); // { placeId } | { cand }
   const [candidates, setCandidates] = useState([]);
-  const [kinds, setKinds] = useState({ study: true, library: true, cafe: true, hobby: false, onlyMood: false });
+  const [kinds, setKinds] = useState({ study: true, library: true, cafe: false, bookcafe: true, onlyMood: false });
   const [adding, setAdding] = useState(false);
   const [pickMode, setPickMode] = useState(false);
   const [picked, setPicked] = useState(null);
@@ -65,6 +67,10 @@ export default function Home() {
   const [tick, setTick] = useState(0);
   const [showGuide, setShowGuide] = useState(false);
   const [favs, setFavs] = useState([]);
+  const [letters, setLetters] = useState([]);
+  const [letterLater, setLetterLater] = useState(false);
+  const [mapMode, setMapModeRaw] = useState('explore'); // mine | explore
+  const setMapMode = (m) => { setMapModeRaw(m); try { localStorage.setItem('quiet-map-mode', m); } catch {} };
   const [mySpots, setMySpots] = useState([]);
   const [onlyFav, setOnlyFav] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -91,9 +97,17 @@ export default function Home() {
 
   useEffect(() => {
     fetchAll().then(setDb).catch(() => setToast('데이터를 불러오지 못했어요.'));
-    setSessions(loadSessions());
-    setFavs(loadFavs());
+    const ss = loadSessions();
+    const fv = loadFavs();
+    setSessions(ss);
+    setFavs(fv);
     setMySpots(loadMySpots());
+    setLetters(loadLetters());
+    // 지도 첫 화면: 즐겨찾기나 공부한 장소가 있으면 '내 지도', 없으면 '둘러보기'
+    try {
+      const saved = localStorage.getItem('quiet-map-mode');
+      setMapModeRaw(saved || (fv.length || ss.some((x) => x.place_id && !isMySpot(x.place_id)) ? 'mine' : 'explore'));
+    } catch {}
     try { if (!localStorage.getItem(ONBOARD_KEY)) setShowGuide(true); } catch {}
     setEv(eventState());
     // 카카오에서 돌아왔으면 결과 표시 + 기록 합치기
@@ -102,7 +116,7 @@ export default function Home() {
     syncOnOpen().then((r) => {
       if (!r) return;
       setAccount(r);
-      if (r.added) { setSessions(loadSessions()); setFavs(loadFavs()); setMySpots(loadMySpots()); reloadLook(); setEggTick((t) => t + 1); }
+      if (r.added) { setSessions(loadSessions()); setFavs(loadFavs()); setMySpots(loadMySpots()); setLetters(loadLetters()); reloadLook(); setEggTick((t) => t + 1); }
       setAccNotice((n) => ({ ...(n || {}), added: r.added }));
       if (ret?.ok === 'linked') setToast('카카오 연결 완료! 이제 기록이 자동 백업돼요');
       if (ret?.ok === 'restored') setToast(r.added ? `다른 기기 기록 ${r.added}개를 불러왔어요` : '카카오 계정으로 들어왔어요');
@@ -165,6 +179,25 @@ export default function Home() {
   }, []);
   // 집중 점수 (지금 시간대 기준)
   const scores = useMemo(() => Object.fromEntries(places.map((p) => [p.id, focusScore(summaries[p.id], nowSlot)])), [places, summaries, nowSlot]);
+
+  // ---- 지도 보기: 내 지도 / 둘러보기 ----
+  const mineIds = useMemo(() => new Set([...favs, ...sessions.map((s) => s.place_id).filter((id) => id && !isMySpot(id))]), [favs, sessions]);
+  const mapPlaces = useMemo(() => (mapMode === 'mine' ? places.filter((p) => mineIds.has(p.id)) : places), [mapMode, places, mineIds]);
+  // 둘러보기에서 크게 보여줄 5곳: 실제 점수 높은 곳 먼저, 없으면 예상 점수 높은 종류 중 화면 가운데에 가까운 순
+  const topKeys = useMemo(() => {
+    if (mapMode !== 'explore') return new Set();
+    const c = mapView ? { lat: mapView.lat, lng: mapView.lng } : myPos;
+    const inView = (x) => !mapView || (x.lat >= mapView.minLat && x.lat <= mapView.maxLat && x.lng >= mapView.minLng && x.lng <= mapView.maxLng);
+    const rows = [
+      ...places.filter((p) => kinds[p.kind] !== false && inView(p)).map((p) => ({ key: `p:${p.id}`, x: p, s: scores[p.id] })),
+      ...candidates.filter(inView).map((k) => ({ key: `k:${k.kakao_id}`, x: k, s: null })),
+    ];
+    rows.sort((a, b) => sortScore(b.s, b.x.kind) - sortScore(a.s, a.x.kind) || (c ? distanceM(c, a.x) - distanceM(c, b.x) : 0));
+    return new Set(rows.slice(0, 5).map((r) => r.key));
+  }, [mapMode, places, candidates, scores, kinds, mapView, myPos]);
+
+  // ---- 느린 편지 ----
+  const nextLetter = useMemo(() => (letterLater ? null : arrived(letters, totalMinutes)[0] || null), [letters, totalMinutes, letterLater]);
 
   // ---- 개척 ----
   const [pioneers, setPioneers] = useState({});
@@ -257,13 +290,13 @@ export default function Home() {
   // 목록: 기록 있는 곳 + 근처 기록 없는 곳
   const listRows = useMemo(() => {
     const rows = [
-      ...places.filter((p) => kinds[p.kind] !== false && (!kinds.onlyMood || moodIds.has(p.id)) && (!onlyFav || favs.includes(p.id))).map((p) => ({ key: `p:${p.id}`, place: p, score: scores[p.id], s: summaries[p.id] })),
+      ...mapPlaces.filter((p) => kinds[p.kind] !== false && (!kinds.onlyMood || moodIds.has(p.id)) && (!onlyFav || favs.includes(p.id))).map((p) => ({ key: `p:${p.id}`, place: p, score: scores[p.id], s: summaries[p.id] })),
       ...(kinds.onlyMood || onlyFav ? [] : candidates).map((c) => ({ key: `k:${c.kakao_id}`, cand: c, place: c, score: null })),
     ].map((r) => ({ ...r, dist: myPos ? distanceM(myPos, r.place) : null }));
     return rows.sort((a, b) =>
-      listSort === 'near' && myPos ? a.dist - b.dist : (b.score ?? -1) - (a.score ?? -1) || (a.dist ?? 0) - (b.dist ?? 0)
+      listSort === 'near' && myPos ? a.dist - b.dist : sortScore(b.score, b.place.kind) - sortScore(a.score, a.place.kind) || (a.dist ?? 0) - (b.dist ?? 0)
     );
-  }, [places, candidates, scores, summaries, kinds, listSort, myPos, moodIds, onlyFav, favs]);
+  }, [mapPlaces, candidates, scores, summaries, kinds, listSort, myPos, moodIds, onlyFav, favs]);
 
   function locate(move = true) {
     if (!navigator.geolocation) return setToast('이 기기에서는 위치를 쓸 수 없어요.');
@@ -469,7 +502,11 @@ export default function Home() {
               </div>
               <InstallButton />
             </div>
-            <div className="chips kind-chips">
+            <div className="mode-toggle" role="tablist" aria-label="지도 보기">
+              <button role="tab" aria-selected={mapMode === 'mine'} className={mapMode === 'mine' ? 'on' : ''} onClick={() => setMapMode('mine')}>⭐ 내 지도</button>
+              <button role="tab" aria-selected={mapMode === 'explore'} className={mapMode === 'explore' ? 'on' : ''} onClick={() => setMapMode('explore')}>🔎 둘러보기</button>
+            </div>
+            <div className="chips kind-chips" style={{ display: mapMode === 'mine' ? 'none' : undefined }}>
               {KIND_CHIPS.map(([k, label]) => (
                 <button key={k} className={`chip kind-${k} ${kinds[k] ? 'on' : ''}`} onClick={() => setKinds((s) => ({ ...s, [k]: !s[k] }))}>{label}</button>
               ))}
@@ -478,7 +515,9 @@ export default function Home() {
           </header>
 
           <MapView
-            places={places}
+            places={mapPlaces}
+            mode={mapMode}
+            topKeys={topKeys}
             summaries={summaries}
             scores={scores}
             selectedKey={selectedKey}
@@ -506,13 +545,19 @@ export default function Home() {
           )}
 
           {pickMode && <div className="banner">추가할 위치를 지도에서 눌러 주세요</div>}
-          {!pickMode && !sheet && !showList && HAS_KAKAO && (
+          {!pickMode && !sheet && !showList && mapMode === 'mine' && mapPlaces.length === 0 && (
+            <div className="banner mine-empty">
+              아직 내 장소가 없어요. 둘러보기에서 다니는 곳을 ⭐ 즐겨찾기하면 여기엔 그곳만 떠요.
+              <button className="btn primary" onClick={() => setMapMode('explore')}>🔎 둘러보기</button>
+            </div>
+          )}
+          {!pickMode && !sheet && !showList && HAS_KAKAO && mapMode === 'explore' && (
             <div className="hint">{
               kinds.onlyMood
                 ? (moodIds.size ? `리뷰에서 '분위기 좋음'을 받은 ${moodIds.size}곳` : "아직 '분위기 좋음' 리뷰가 없어요 · 리뷰에서 태그를 골라주세요")
                 : zoomHint === 'far' ? '지도를 확대하면 근처 공부 장소가 다 보여요'
                 : zoomHint === 'cafe' ? '카페는 조금 더 확대하면 보여요 (가게가 많아서)'
-                : '테두리 = 장소 종류 · 숫자 = 집중 점수 (흰색은 아직 기록 없음)'
+                : '큰 핀 = 이 화면의 상위 5곳 · 작은 점을 누르면 이름이 보여요 · 점선은 예상 점수'
             }</div>
           )}
 
@@ -529,7 +574,10 @@ export default function Home() {
           {showList && (
             <div className="sheet list">
               <div className="sec-head">
-                <h2>{nowSlot ? `${SLOTS[nowSlot]} · ` : ''}공부 장소</h2>
+                <div className="row-between">
+                  <h2>{nowSlot ? `${SLOTS[nowSlot]} · ` : ''}{mapMode === 'mine' ? '내 장소' : '공부 장소'}</h2>
+                  <button className="icon" onClick={() => setShowList(false)} aria-label="목록 닫기">✕</button>
+                </div>
                 <div className="chips">
                   <button className={`chip ${listSort === 'quiet' ? 'on' : ''}`} onClick={() => setListSort('quiet')}>집중 점수 순</button>
                   <button className={`chip ${listSort === 'near' ? 'on' : ''}`} onClick={() => { setListSort('near'); if (!myPos) locate(false); }}>가까운 순</button>
@@ -547,7 +595,7 @@ export default function Home() {
                       <span className="muted small"> {KIND_LABEL[place.kind] || ''}{dist != null ? ` · ${dist < 1000 ? `${Math.round(dist)}m` : `${(dist / 1000).toFixed(1)}km`}` : ''}</span>
                       {s?.recent && <div className="tiny" style={{ color: lv?.color }}>{s.recent.minutesAgo}분 전 측정</div>}
                     </span>
-                    <span className="small list-score">{lv ? <><b style={{ color: lv.color }}>{isRough(s) ? '약 ' : ''}{score}점</b> {lv.label}</> : '기록 없음'}</span>
+                    <span className="small list-score">{lv ? <><b style={{ color: lv.color }}>{isRough(s) ? '약 ' : ''}{score}점</b> {lv.label}</> : <span className="muted">예상 {expectedScore(place.kind)}점 · 미개척</span>}</span>
                   </button>
                 );
               })}
@@ -613,6 +661,13 @@ export default function Home() {
             onStopped={() => { setStudyingNow(false); setStudying(null); }}
             onShare={openSharer}
             header={timerHeader}
+            renderExtra={(placeName) => (
+              <LetterWrite totalMinutes={totalMinutes} place={placeName} onSaved={(l) => {
+                setLetters(loadLetters());
+                setToast(l.when === 'hours100' ? '봉투에 넣었어요 · 공부 100시간 더 하면 열려요' : `봉투에 넣었어요 · ${l.when === 'exam' ? '시험 날' : '30일 뒤'} 열려요`);
+                backupNow({ force: true });
+              }} />
+            )}
             onEgg={openEgg}
             totalMinutes={totalMinutes}
             onRate={(id, focus) => setSessions(updateSession(id, { focus }))}
@@ -632,8 +687,14 @@ export default function Home() {
             event={ev && { ...EVENT, ...ev, ranking: contest, me: me?.id }}
           />
         )}
-        {view === 'me' && <MyRecords account={<AccountCard account={account} notice={accNotice} />} mix={mix} onEgg={openEgg} eggTick={eggTick} onShareToday={todayMinutes >= 1 ? () => openSharer({ minutes: todayMinutes, place_name: null, place_id: null, median_db: null, label: '오늘 공부' }) : null} sessions={sessions} onGoTimer={() => setView('timer')} onShowGuide={() => setShowGuide(true)} soundOfPlace={(id) => summaries[id]?.sound?.key ?? null} />}
+        {view === 'me' && <MyRecords letters={<LetterBox letters={letters} totalMinutes={totalMinutes} />} account={<AccountCard account={account} notice={accNotice} />} mix={mix} onEgg={openEgg} eggTick={eggTick} onShareToday={todayMinutes >= 1 ? () => openSharer({ minutes: todayMinutes, place_name: null, place_id: null, median_db: null, label: '오늘 공부' }) : null} sessions={sessions} onGoTimer={() => setView('timer')} onShowGuide={() => setShowGuide(true)} soundOfPlace={(id) => summaries[id]?.sound?.key ?? null} />}
       </div>
+
+      {nextLetter && !showGuide && !levelUp && (
+        <LetterArrived key={nextLetter.id} letter={nextLetter}
+          onOpen={(id) => { markOpened(id); backupNow({ force: true }); }}
+          onLater={() => { setLetters(loadLetters()); setLetterLater(true); }} />
+      )}
 
       <nav className="tabs">
         {TABS.map(([k, icon, label]) => (
