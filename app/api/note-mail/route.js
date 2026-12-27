@@ -16,7 +16,7 @@ const DAY_CONFIRM = 300; // 하루 확인 메일 최대 수
 const DAY = 86_400_000;
 const E = process.env;
 const ready = () => E.NEXT_PUBLIC_SUPABASE_URL && E.SUPABASE_SERVICE_ROLE_KEY && E.SMTP_USER && E.SMTP_PASS;
-const admin = () => createClient(E.NEXT_PUBLIC_SUPABASE_URL, E.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const admin = () => createClient(E.NEXT_PUBLIC_SUPABASE_URL, E.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false }, global: { fetch: (u, o) => fetch(u, { ...o, cache: 'no-store' }) } });
 const mailer = () => nodemailer.createTransport({ host: E.SMTP_HOST || 'smtp.gmail.com', port: 465, secure: true, auth: { user: E.SMTP_USER, pass: E.SMTP_PASS }, pool: true, maxConnections: 5 });
 const NOTE = 'code, kind, from_name, to_name, body, created_at, refused_at';
 
