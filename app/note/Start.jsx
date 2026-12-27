@@ -4,9 +4,8 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { isClosed, myBag } from '@/lib/note';
 import Maker from '@/components/note/Maker';
-import { BagArt, Say } from '@/components/note/Kit';
+import { Say } from '@/components/note/Kit';
 
-const DEMO = [{ paper: 0, from: '민수' }, { paper: 3, from: '하준' }, { paper: 1, from: '서연' }, { paper: 2, from: '지우' }];
 
 export default function Start() {
   const router = useRouter();
@@ -23,8 +22,8 @@ export default function Start() {
   if (making && !mine && !closed) return <Maker onDone={(code) => router.push(`/note/b/${code}`)} onClose={() => { history.replaceState(null, '', '/note'); setMaking(false); }} />;
   return (
     <main className="note"><div className="n-form">
-      <div><h1 className="n-title">새해에<br />열리는 쪽지</h1><p className="n-sub">친구가 넣은 쪽지는 소곤이가 들고 다녀요.<br />1월 1일 0시에 다 같이 열려요.</p></div>
-      <BagArt color={0} charm={1} letters={DEMO} />
+      <div><img className="n-logo" src="/sogoni/logo.svg" alt="sogoni" width="1250" height="530" /><h1 className="n-title">새해에<br />열리는 쪽지</h1><p className="n-sub">친구가 넣은 쪽지는 소곤이가 들고 다녀요.<br />1월 1일 0시에 다 같이 열려요.</p></div>
+      <img className="n-hero" src="/sogoni/word-bag.svg" alt="가방에 숨은 소곤이 귀" width="800" height="684" />
       {closed ? <Say pose="lying">다 나눠줬어. 가방 가벼워.</Say> : (
         <>
           {mine ? <a className="n-btn red" href={`/note/b/${mine}`}>내 가방 보기</a> : <button type="button" className="n-btn red" onClick={() => { history.pushState(null, '', '#make'); setMaking(true); }}>내 가방 만들기</button>}

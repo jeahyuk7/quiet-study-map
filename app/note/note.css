@@ -73,3 +73,5 @@
 .n-letter p { line-height: 1.9; white-space: pre-wrap; } .n-to { font-family: var(--hand); } .n-letter footer { margin-top: 14px; text-align: right; font-size: 15px; color: #6b5744; }
 .n-foot { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 18px; padding: 10px 20px 28px; font-size: 13px; } .n-foot a { color: #6b5744; padding: 12px 0; }
 .n-doc { max-width: 640px; gap: 14px; } .n-doc h2 { margin-top: 16px; } .n-doc ul { margin: 0; padding-left: 20px; line-height: 1.8; } .n-doc table { width: 100%; border-collapse: collapse; font-size: 15px; } .n-doc td, .n-doc th { border: 1.5px solid var(--ink); padding: 8px; text-align: left; vertical-align: top; line-height: 1.5; }
+
+.n-logo { display: block; width: 172px; height: auto; margin: -8px auto 14px; } .n-hero { display: block; width: min(100%, 320px); height: auto; margin: 0 auto; }
