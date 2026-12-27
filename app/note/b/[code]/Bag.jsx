@@ -1,9 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PAPERS, deleteBag, getBag, isClosed, isOpen, noteErr, removeFromBag, share } from '@/lib/note';
+import { PAPERS, deleteBag, getBag, isClosed, isOpen, isTaken, noteErr, removeFromBag, setTaken, share } from '@/lib/note';
 import { storyImage } from '@/lib/bagArt';
 import { call, iga, kDate } from '@/lib/noteTime';
+import { play } from '@/lib/noteSound';
+import Next from '@/components/note/Next';
 import Maker from '@/components/note/Maker';
 import Writer from '@/components/note/Writer';
 import { BagArt, FirstLetter, MailForm, Say } from '@/components/note/Kit';
@@ -12,6 +14,8 @@ export default function Bag({ code }) {
   const [bag, setBag] = useState(undefined);
   const [mode, setMode] = useState('view'); // view | write | edit
   const [tap, setTap] = useState(null);
+  const [taken, setTook] = useState(false);
+  useEffect(() => setTook(isTaken(code)), [code]);
   const [mail, setMail] = useState(false);
   const [msg, setMsg] = useState('');
   const [story, setStory] = useState(null);
@@ -51,12 +55,23 @@ export default function Bag({ code }) {
   const words = !tap ? (bag.out ? '무거워서 나왔어.' : '무거워. 그래도 넣어.') : tap.own ? '이건 내가 쓴 거야. 비밀.' : `${tap.from} 거야. 새해에 봐.`;
 
   if (bag.mine && isOpen()) {
+    if (!taken && bag.letters.length > 0) {
+      return (
+        <main className="note"><div className="n-form">
+          <div><h1 className="n-title">새해예요<br />이제 꺼내도 돼요</h1></div>
+          <BagArt {...bag} letters={bag.letters.slice(0, 8)} onTap={setTap} />
+          <p className="n-bubble">무거웠어. 빨리 가져가.</p>
+          <button type="button" className="n-btn red" onClick={() => { play('open'); setTaken(code); setTook(true); window.scrollTo(0, 0); }}>쪽지 꺼내기</button>
+        </div></main>
+      );
+    }
     return (
       <main className="note"><div className="n-form">
         <div><h1 className="n-title">새해예요<br />가방이 열렸어요</h1></div>
         <Say pose="mic">무거웠어. 이제 가져가.</Say>
         {bag.letters.length === 0 && <p className="n-sub">들어온 쪽지가 없어요. 소곤이가 대신 새해 인사를 해요.</p>}
-        {bag.letters.map((l) => <article key={l.id} className="n-letter"><p>{l.body}</p><footer>{l.at && kDate(l.at)}, {l.from}</footer></article>)}
+        {bag.letters.map((l, i) => <article key={l.id} className="n-letter in" style={{ animationDelay: `${Math.min(i, 6) * 0.18 + 0.35}s` }}><p>{l.body}</p><footer>{l.at && kDate(l.at)}, {l.from}</footer></article>)}
+        <Next from="bag" />
       </div></main>
     );
   }

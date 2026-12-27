@@ -1,13 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { deleteNote, getNote, isClosed, noteErr, refuseNote, share } from '@/lib/note';
+import { deleteNote, getNote, isClosed, isTaken, noteErr, refuseNote, setTaken, share } from '@/lib/note';
 import { iga, kDate } from '@/lib/noteTime';
+import { play } from '@/lib/noteSound';
+import Next from '@/components/note/Next';
 import { Envelope, MailForm, Say } from '@/components/note/Kit';
 
 export default function View({ code }) {
   const [n, setN] = useState(undefined);
   const [mode, setMode] = useState('view'); // view | mail | refuse
+  const [taken, setTook] = useState(false);
+  useEffect(() => setTook(isTaken(code)), [code]);
   const [msg, setMsg] = useState('');
   const load = useCallback(async () => { try { setN(await getNote(code)); } catch { setN('err'); } }, [code]);
   useEffect(() => { load(); }, [load]);
@@ -17,12 +21,23 @@ export default function View({ code }) {
   if (!n || n.refused) return <main className="note"><h1 className="n-title">{n ? '돌려보낸 쪽지예요' : '없어진 쪽지예요'}</h1><Say pose="lying">여긴 아무것도 없어.</Say><a className="n-btn red" href="/note">새해에 열리는 쪽지 쓰기</a></main>;
 
   const act = async (f) => { try { await f(); await load(); setMode('view'); } catch (x) { setMsg(noteErr(x)); } };
+  if (n.body && !taken) {
+    return (
+      <main className="note"><div className="n-form">
+        <h1 className="n-title">새해예요<br />이제 뜯어도 돼요</h1>
+        <Envelope {...n} to={n.kind === 'me' ? '새해의 나' : n.to} postmark />
+        <Say pose="mic">안 열어봤어. 진짜야.</Say>
+        <button type="button" className="n-btn red" onClick={() => { play('open'); setTaken(code); setTook(true); window.scrollTo(0, 0); }}>봉투 뜯기</button>
+      </div></main>
+    );
+  }
   if (n.body) {
     return (
       <main className="note"><div className="n-form">
         <h1 className="n-title">{iga(n.from)} {kDate(n.at)}에<br />쓴 쪽지예요</h1>
-        <Say pose="mic">안 열어봤어. 이제 가져가.</Say>
-        <article className="n-letter"><p className="n-to">{n.to}에게</p><p>{n.body}</p><footer>{kDate(n.at)}, {n.from}</footer></article>
+        <Say pose="mic">이제 네 거야.</Say>
+        <article className="n-letter in" style={{ animationDelay: '0.35s' }}><p className="n-to">{n.to}에게</p><p>{n.body}</p><footer>{kDate(n.at)}, {n.from}</footer></article>
+        <Next from="note" />
       </div></main>
     );
   }

@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { PAPERS, STAMPS, WORDS, checkText, isCare, isClosed, myBag, myName, noteErr, rememberName, share, writeNote } from '@/lib/note';
 import { call, daysLeft, iga } from '@/lib/noteTime';
+import { play } from '@/lib/noteSound';
 import { Care, Envelope, MailForm, Say } from './Kit';
 
 const START = { friend: ['사실은', '내년에도 우리', '올해 네가 제일'], me: ['올해 제일 잘한 건', '내년에는 꼭', '이건 두고 가자'] };
@@ -39,7 +40,7 @@ export default function Writer({ bag = null, to: firstTo = '', onClose }) {
   }
   async function seal() {
     setBusy(true); setErr('');
-    try { setCode(await writeNote({ kind, bag: bag?.code, to: to || from, from, body, ...look })); setStep('done'); } catch (x) { if (isCare(x)) setStep('care'); else setErr(noteErr(x)); }
+    try { setCode(await writeNote({ kind, bag: bag?.code, to: to || from, from, body, ...look })); play('seal'); setStep('done'); } catch (x) { if (isCare(x)) setStep('care'); else setErr(noteErr(x)); }
     setBusy(false);
   }
   async function send() {

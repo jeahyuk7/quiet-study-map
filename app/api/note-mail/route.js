@@ -84,7 +84,7 @@ export async function GET(req) {
   if (now >= OPENS) {
     await db.from('note_mail').delete().lt('opened_sent_at', new Date(now - 30 * DAY).toISOString()).eq('app_news', false);
     if (now >= OPENS + 364 * DAY) await db.from('note_mail').delete().not('token', 'is', null);
-    if (now >= OPENS + 182 * DAY) { await db.from('notes').delete().not('id', 'is', null); await db.from('note_bags').delete().not('id', 'is', null); }
+    if (now >= OPENS + 182 * DAY) { await db.from('notes').delete().not('id', 'is', null); await db.from('note_bags').delete().not('id', 'is', null); await db.from('note_next').delete().not('user_id', 'is', null); }
   }
   tx.close();
   return Response.json({ ok: true, ...out });
