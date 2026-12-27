@@ -1,0 +1,1 @@
+{ "crons": [{ "path": "/api/note-mail", "schedule": "0 15 * * *" }] }
