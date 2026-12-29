@@ -19,7 +19,7 @@ export default function Start() {
     myBag().then(setMine).catch(() => {});
     return () => window.removeEventListener('hashchange', h);
   }, []);
-  if (making && !mine && !closed) return <Maker onDone={(code) => router.push(`/note/b/${code}`)} onClose={() => { history.replaceState(null, '', '/note'); setMaking(false); }} />;
+  if (making && !mine && !closed) return <Maker onDone={(code) => router.push(`/note/b/${code}#new`)} onClose={() => { history.replaceState(null, '', '/note'); setMaking(false); }} />;
   return (
     <main className="note"><div className="n-form">
       <div><img className="n-logo" src="/sogoni/logo.svg" alt="sogoni" width="1250" height="530" /><h1 className="n-title">새해에<br />열리는 쪽지</h1><p className="n-sub">친구가 넣은 쪽지는 소곤이가 들고 다녀요.<br />1월 1일 0시에 다 같이 열려요.</p></div>

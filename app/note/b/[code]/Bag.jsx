@@ -5,6 +5,7 @@ import { PAPERS, deleteBag, getBag, isClosed, isOpen, isTaken, noteErr, removeFr
 import { storyImage } from '@/lib/bagArt';
 import { call, iga, kDate } from '@/lib/noteTime';
 import { play } from '@/lib/noteSound';
+import Send, { KeyCard } from '@/components/note/Send';
 import Next from '@/components/note/Next';
 import Maker from '@/components/note/Maker';
 import Writer from '@/components/note/Writer';
@@ -21,7 +22,7 @@ export default function Bag({ code }) {
   const [story, setStory] = useState(null);
   const saved = useRef(null);
   const load = useCallback(async () => { try { setBag(await getBag(code)); } catch { setBag('err'); } }, [code]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); if (location.hash === '#new') setMode('send'); }, [load]);
   // 친구가 넣고 간 걸 바로 볼 수 있게, 화면으로 돌아오면 다시 불러온다
   useEffect(() => { const f = () => document.visibilityState === 'visible' && load(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [load]);
   useEffect(() => () => { if (story) URL.revokeObjectURL(story); }, [story]);
@@ -30,6 +31,7 @@ export default function Bag({ code }) {
   if (bag === 'err') return <main className="note"><h1 className="n-title">연결이 불안정해요</h1><button className="n-btn" onClick={load}>다시 열기</button></main>;
   if (!bag) return <main className="note"><h1 className="n-title">없어진 가방이에요</h1><Say pose="lying">여긴 아무것도 없어.</Say><a className="n-btn red" href="/note">내 가방 만들기</a></main>;
   if (mode === 'write') return <Writer bag={bag} onClose={() => { setMode('view'); load(); }} />;
+  if (mode === 'send' && bag.mine && !isClosed()) return <Send bag={bag} onDone={() => { history.replaceState(null, '', `/note/b/${bag.code}`); setMode('view'); window.scrollTo(0, 0); }} />;
   if (mode === 'edit') return <Maker bag={bag} onDone={async () => { await load(); setMode('view'); setStory(null); }} onClose={() => setMode('view')} />;
 
   const url = `${location.origin}/note/b/${bag.code}`;
@@ -95,7 +97,7 @@ export default function Bag({ code }) {
       <p className="n-ask">{bag.ask}</p>
       <BagArt {...bag} onTap={setTap} />
       <p className="n-bubble" aria-live="polite">{words}</p>
-      {tap && !tap.own && <div className="n-two"><button type="button" className="n-link" onClick={() => take(false)}>이 봉투 빼기</button><button type="button" className="n-link" onClick={() => take(true)}>빼고 신고하기</button></div>}
+      {tap && !tap.own && !bag.byKey && <div className="n-two"><button type="button" className="n-link" onClick={() => take(false)}>이 봉투 빼기</button><button type="button" className="n-link" onClick={() => take(true)}>빼고 신고하기</button></div>}
       {!bag.out && <p className="n-small center">3명이 넣으면 소곤이가 가방에서 나와요.</p>}
 
       {!isClosed() && <><button type="button" className="n-btn red" onClick={makeStory}>스토리에 올릴 그림 만들기</button><button type="button" className="n-btn yellow" onClick={sendLink}>링크 보내기</button></>}
@@ -115,12 +117,13 @@ export default function Bag({ code }) {
         </section>
       ))}
 
-      {bag.mailed && !mail ? <p className="n-small center">1월 1일에 쪽지를 메일로 보낼게요. <button type="button" className="n-link inline" onClick={() => setMail(true)}>주소 바꾸기</button></p>
+      {!bag.byKey && !isClosed() && <KeyCard />}
+      {bag.byKey ? null : bag.mailed && !mail ? <p className="n-small center">1월 1일에 쪽지를 메일로 보낼게요. <button type="button" className="n-link inline" onClick={() => setMail(true)}>주소 바꾸기</button></p>
         : <MailForm bag={bag.code} desc="앱을 안 열어도 쪽지가 메일로 가요. 적어두면 폰을 바꿔도 안 잃어버려요." onDone={() => setMail(true)} />}
-      <div className="n-two">
+      {bag.byKey ? <p className="n-small center">꾸미기나 없애기는 가방을 만든 브라우저에서 할 수 있어요.</p> : <div className="n-two">
         <button type="button" className="n-link" onClick={() => setMode('edit')}>가방 다시 꾸미기</button>
         <button type="button" className="n-link" onClick={async () => { if (confirm('가방과 안에 든 쪽지가 모두 사라져요. 되돌릴 수 없어요. 없앨까요?')) { try { await deleteBag(); location.href = '/note'; } catch (x) { setMsg(noteErr(x)); } } }}>가방 없애기</button>
-      </div>
+      </div>}
     </div></main>
   );
 }

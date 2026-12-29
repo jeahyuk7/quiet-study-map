@@ -81,3 +81,4 @@
 @media (prefers-reduced-motion: reduce) { .n-letter.in { animation: none; } }
 .n-next { margin-top: 14px; background: #f0cf7c; } .n-next .n-small { color: #4f3d2d; }
 .n-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; } .n-price b { font: 400 28px var(--hand); }
+.n-says { display: flex; flex-direction: column; gap: 10px; } .n-says button { padding: 13px 16px; border: 2px dashed var(--ink); border-radius: 12px; background: var(--card); color: var(--ink); font: 16px/1.5 var(--body); text-align: left; word-break: keep-all; cursor: pointer; } .n-says button[aria-pressed=true] { border-style: solid; background: #f0cf7c; }
